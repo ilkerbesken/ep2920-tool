@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- epson-tool uygulama simgesi: genel bir çok işlevli yazıcı/tarayıcı.
+     Herhangi bir üretici logosu veya ticari markası İÇERMEZ.
+     Palet: #003087, #0071CE (mavi), #F2F3F5 (açık gri). Lisans: GPL-3.0-or-later (projeyle aynı). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0071CE"/>
+      <stop offset="1" stop-color="#003087"/>
+    </linearGradient>
+    <linearGradient id="lid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#F2F3F5"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E3E8F0"/>
+      <stop offset="0.25" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#FFFFFF"/>
+    </linearGradient>
+  </defs>
+
+  <!-- zemin gölgesi -->
+  <ellipse cx="128" cy="228" rx="96" ry="10" fill="#000000" opacity="0.14"/>
+
+  <!-- tarayıcı kapağı -->
+  <rect x="38" y="40" width="180" height="34" rx="10" fill="url(#lid)" stroke="#C5CFDD" stroke-width="2"/>
+  <rect x="52" y="52" width="122" height="8" rx="4" fill="#0071CE" opacity="0.35"/>
+  <rect x="186" y="50" width="20" height="12" rx="6" fill="#C5CFDD"/>
+
+  <!-- gövde -->
+  <rect x="24" y="70" width="208" height="122" rx="20" fill="url(#body)"/>
+  <rect x="24" y="70" width="208" height="10" rx="5" fill="#FFFFFF" opacity="0.18"/>
+
+  <!-- mürekkep tankı penceresi -->
+  <rect x="40" y="92" width="58" height="50" rx="8" fill="#F2F3F5"/>
+  <rect x="47" y="99" width="9" height="36" rx="4.5" fill="#D9DEE6"/>
+  <rect x="47" y="111" width="9" height="24" rx="4.5" fill="#1A1A1A"/>
+  <rect x="60" y="99" width="9" height="36" rx="4.5" fill="#D9DEE6"/>
+  <rect x="60" y="106" width="9" height="29" rx="4.5" fill="#00A0DC"/>
+  <rect x="73" y="99" width="9" height="36" rx="4.5" fill="#D9DEE6"/>
+  <rect x="73" y="116" width="9" height="19" rx="4.5" fill="#D6247A"/>
+  <rect x="86" y="99" width="9" height="36" rx="4.5" fill="#D9DEE6"/>
+  <rect x="86" y="109" width="9" height="26" rx="4.5" fill="#F5C400"/>
+
+  <!-- kontrol paneli -->
+  <rect x="150" y="92" width="66" height="30" rx="8" fill="#003087" opacity="0.55"/>
+  <rect x="158" y="100" width="34" height="14" rx="3" fill="#BFD7F2"/>
+  <circle cx="204" cy="107" r="6" fill="#F2F3F5"/>
+  <circle cx="204" cy="134" r="4" fill="#27AE60"/>
+
+  <!-- kâğıt çıkış yuvası -->
+  <rect x="56" y="156" width="144" height="14" rx="7" fill="#001A4D"/>
+
+  <!-- çıkan kâğıt -->
+  <path d="M70 163 H186 V214 a6 6 0 0 1 -6 6 H76 a6 6 0 0 1 -6 -6 Z" fill="url(#paper)" stroke="#C5CFDD" stroke-width="2"/>
+  <rect x="84" y="182" width="70" height="6" rx="3" fill="#0071CE"/>
+  <rect x="84" y="195" width="88" height="5" rx="2.5" fill="#C5CFDD"/>
+  <rect x="84" y="206" width="56" height="5" rx="2.5" fill="#C5CFDD"/>
+</svg>

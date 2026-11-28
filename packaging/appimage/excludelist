@@ -1,0 +1,48 @@
+# bundle-libs için host'tan beklenen kitaplıklar (AppImageKit geleneği).
+# Boş satırlar ve '#' ile başlayan yorumlar helper.py tarafından yok sayılır.
+# Kalıplar fnmatch ile eşleşir; burada olanlar AppDir/usr/lib içine KOPYALANMAZ.
+
+# glibc / dinamik yükleyici — her zaman host'tan
+ld-linux-x86-64.so.2
+ld-linux.so.2
+libc.so.6
+libm.so.6
+libpthread.so.0
+libdl.so.2
+librt.so.1
+libutil.so.1
+libresolv.so.2
+libnsl.so.1
+libcrypt.so.1
+libanl.so.1
+
+# X11 / Wayland / GL / masaüstü yığını — host'tan (sürücü ve oturum uyumu için)
+libGL.so.1
+libEGL.so.1
+libGLESv2.so.2
+libgbm.so.1
+libdrm.so.2
+libX11.so.6
+libX11-xcb.so.1
+libXext.so.6
+libXrender.so.1
+libXrandr.so.2
+libXcursor.so.1
+libXinerama.so.1
+libXi.so.6
+libXfixes.so.3
+libXdamage.so.1
+libXcomposite.so.1
+libxcb.so.1
+libxcb-*.so.*
+libXkbCommon.so.0
+libxkbcommon.so.0
+libxkbcommon-x11.so.0
+
+# oturum / tema / yazı tipi — host'tan
+libdbus-1.so.3
+libglib-2.0.so.0
+libgobject-2.0.so.0
+libgthread-2.0.so.0
+libfontconfig.so.1
+libfreetype.so.6

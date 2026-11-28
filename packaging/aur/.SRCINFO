@@ -1,0 +1,24 @@
+pkgbase = epson-tool
+	pkgdesc = Unofficial control panel for Epson printers
+	pkgver = 1.0.0
+	pkgrel = 1
+	url = https://github.com/ilkerbesken/ep2920-tool
+	arch = any
+	license = GPL-3.0-or-later
+	checkdepends = desktop-file-utils
+	checkdepends = appstream
+	depends = python
+	depends = python-pyqt6
+	depends = python-pillow
+	depends = python-pycups
+	depends = python-sane
+	optdepends = sane: scanimage for scanning and copying (already pulled in by python-sane)
+	optdepends = sane-airscan: driverless eSCL/WSD driver for network scanners
+	optdepends = net-snmp: ink levels via snmpwalk
+	optdepends = avahi: printer IP discovery via avahi-browse
+	optdepends = cups: lp for nozzle check/head alignment and a local print server
+	optdepends = libcupsfilters: test page used by nozzle check/head alignment
+	source = epson-tool-1.0.0.tar.gz::https://github.com/ilkerbesken/ep2920-tool/archive/refs/tags/v1.0.0.tar.gz
+	sha256sums = SKIP
+
+pkgname = epson-tool

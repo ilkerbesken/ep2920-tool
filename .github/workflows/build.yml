@@ -1,0 +1,212 @@
+name: Build packages
+
+on:
+  workflow_call:
+    inputs:
+      artifact_prefix:
+        description: Artifact name prefix
+        required: false
+        type: string
+        default: ci
+  pull_request:
+  push:
+    branches:
+      - '**'
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  source:
+    name: source archive
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install build tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ca-certificates curl git file tar gzip xz-utils coreutils binutils \
+            desktop-file-utils appstream python3 python3-pip python3-venv python3-dev \
+            python3-pyqt6 python3-pil python3-cups \
+            libcups2-dev libsane-dev libjpeg-dev zlib1g-dev
+          if sudo apt-get install -y --no-install-recommends python3-sane >/dev/null 2>&1; then
+            echo 'python3-sane: kurulu'
+          else
+            echo '::notice::python3-sane apt paketi kurulamadı; pip python-sane fallback kullanılacak'
+          fi
+          if ! python3 -c 'import PyQt6.QtWidgets, PIL, cups, sane' >/dev/null 2>&1; then
+            python3 -m pip install --break-system-packages --disable-pip-version-check Pillow pycups python-sane
+          fi
+          python3 -c 'import PyQt6.QtWidgets, PIL, cups, sane'
+      - name: Build source archive
+        run: |
+          set -euo pipefail
+          ./packaging/common/build-source.sh
+      - name: Upload source archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact_prefix || 'ci' }}-source
+          path: |
+            packaging/dist/epson-tool-*.tar.gz
+            packaging/dist/epson-tool-*.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  package:
+    name: package (${{ matrix.format }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - format: appimage
+            pattern: packaging/dist/*.AppImage
+          - format: deb
+            pattern: packaging/dist/*.deb
+          - format: rpm
+            pattern: packaging/dist/*.rpm
+          - format: aur
+            pattern: packaging/dist/*.pkg.tar.zst
+          - format: flatpak
+            pattern: packaging/dist/*.flatpak
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install build tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ca-certificates curl git file tar gzip xz-utils coreutils binutils \
+            desktop-file-utils appstream dpkg dpkg-dev fakeroot \
+            rpm libarchive-tools zstd patchelf squashfs-tools \
+            flatpak flatpak-builder \
+            python3 python3-pip python3-venv python3-dev \
+            python3-pyqt6 python3-pil python3-cups \
+            libcups2-dev libsane-dev libjpeg-dev zlib1g-dev \
+            libxcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libxkbcommon-x11-0 libgl1 libegl1 libdbus-1-3 libglib2.0-0
+          if sudo apt-get install -y --no-install-recommends python3-sane >/dev/null 2>&1; then
+            echo 'python3-sane: kurulu'
+          else
+            echo '::notice::python3-sane apt paketi kurulamadı; pip python-sane fallback kullanılacak'
+          fi
+          if ! python3 -c 'import PyQt6.QtWidgets, PIL, cups, sane' >/dev/null 2>&1; then
+            python3 -m pip install --break-system-packages --disable-pip-version-check Pillow pycups python-sane
+          fi
+          python3 -c 'import PyQt6.QtWidgets, PIL, cups, sane'
+      - name: Install appimagetool
+        if: matrix.format == 'appimage'
+        run: |
+          set -euo pipefail
+          if [ ! -f packaging/appimage/build.sh ]; then
+            echo '::notice::packaging/appimage/build.sh yok; AppImage adımı atlanacak'
+            exit 0
+          fi
+          curl -fL --retry 3 -o /tmp/appimagetool-x86_64.AppImage \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool-x86_64.AppImage
+          (cd /tmp && ./appimagetool-x86_64.AppImage --appimage-extract >/dev/null)
+          sudo ln -sfn /tmp/squashfs-root/AppRun /usr/local/bin/appimagetool
+          test -x /usr/local/bin/appimagetool
+      - name: Install Flatpak runtimes
+        if: matrix.format == 'flatpak'
+        run: |
+          set -euo pipefail
+          if [ ! -f packaging/flatpak/build.sh ]; then
+            echo '::notice::packaging/flatpak/build.sh yok; Flatpak adımı atlanacak'
+            exit 0
+          fi
+          sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install -y flathub \
+            org.freedesktop.Platform//24.08 \
+            org.freedesktop.Sdk//24.08
+      - name: Check format tools
+        run: |
+          set -euo pipefail
+          format='${{ matrix.format }}'
+          if [ "$format" = aur ]; then
+            echo '::notice::makepkg AUR konteynerinde doğrulanacak'
+            exit 0
+          fi
+          if [ ! -f "packaging/$format/build.sh" ]; then
+            echo "::notice::packaging/$format/build.sh yok; araç kontrolü atlanıyor"
+            exit 0
+          fi
+          case "$format" in
+            appimage) tool=appimagetool ;;
+            deb) tool=dpkg-deb ;;
+            rpm) tool=rpmbuild ;;
+            flatpak) tool=flatpak-builder ;;
+            *) echo "bilinmeyen format: $format" >&2; exit 1 ;;
+          esac
+          command -v "$tool" >/dev/null 2>&1 || { echo "eksik araç: $tool" >&2; exit 1; }
+      - name: Build ${{ matrix.format }}
+        env:
+          FLATPAK_OFFLINE: ${{ matrix.format == 'flatpak' && '0' || '1' }}
+        run: |
+          set -uo pipefail
+          format='${{ matrix.format }}'
+          if [ "$format" = aur ]; then
+            if ! command -v docker >/dev/null 2>&1; then
+              echo '::notice::docker yok; AUR derlemesi atlanıyor (77)'
+              exit 0
+            fi
+            host_uid=$(id -u)
+            host_gid=$(id -g)
+            docker run --rm \
+              -e HOST_UID="$host_uid" \
+              -e HOST_GID="$host_gid" \
+              -v "$GITHUB_WORKSPACE:/workspace" \
+              -w /workspace \
+              archlinux:base-devel \
+              bash -lc '
+                set -euo pipefail
+                trap '\''chown -R "$HOST_UID:$HOST_GID" /workspace'\'' EXIT
+                pacman -Syu --noconfirm --needed \
+                  fakeroot bsdtar zstd desktop-file-utils appstream \
+                  python python-pyqt6 python-pillow python-pycups
+                command -v makepkg >/dev/null 2>&1 || { echo "eksik araç: makepkg" >&2; exit 1; }
+                id -u builder >/dev/null 2>&1 || useradd -m -u 1000 builder
+                chown -R builder:builder /workspace
+                su -s /bin/bash builder -c "cd /workspace && CI=true bash packaging/build-all.sh --only aur"
+              ' 2>&1 | tee build.log
+            rc=${PIPESTATUS[0]}
+          else
+            bash packaging/build-all.sh --only "$format" 2>&1 | tee build.log
+            rc=${PIPESTATUS[0]}
+          fi
+          if [ "$rc" -eq 0 ] || [ "$rc" -eq 77 ]; then
+            if grep -Eq "^${format}[[:space:]]+(ATLANDI|yok)" build.log; then
+              echo "::notice::$format atlandı; iş başarılı sayılıyor"
+            fi
+            exit 0
+          fi
+          echo "::error::build-all.sh $format için başarısız oldu (kod $rc)" >&2
+          exit "$rc"
+      - name: Upload ${{ matrix.format }} artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact_prefix || 'ci' }}-${{ matrix.format }}
+          path: ${{ matrix.pattern }}
+          if-no-files-found: ignore
+          retention-days: 14

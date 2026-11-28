@@ -1,0 +1,44 @@
+# Maintainer: Ilker Besken <ilkerbesken@gmail.com>
+#
+# Source: GitHub tag archive v$pkgver. It unpacks to epson-tool-$pkgver/ containing main.py
+# and packaging/common/ -- the same layout as packaging/common/build-source.sh produces.
+# The install layout lives in packaging/common/install.sh; this PKGBUILD only calls it.
+#
+# sha256sums: 'SKIP' is a TEMPORARY placeholder until the v$pkgver tag exists on GitHub.
+# Before publishing run:  updpkgsums && makepkg --printsrcinfo > .SRCINFO
+# (packaging/aur/publish.sh does this automatically and refuses to push 'SKIP').
+
+pkgname=epson-tool
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Unofficial control panel for Epson printers'
+arch=('any')
+url='https://github.com/ilkerbesken/ep2920-tool'
+license=('GPL-3.0-or-later')
+depends=('python' 'python-pyqt6' 'python-pillow' 'python-pycups' 'python-sane')
+optdepends=('sane: scanimage for scanning and copying (already pulled in by python-sane)'
+            'sane-airscan: driverless eSCL/WSD driver for network scanners'
+            'net-snmp: ink levels via snmpwalk'
+            'avahi: printer IP discovery via avahi-browse'
+            'cups: lp for nozzle check/head alignment and a local print server'
+            'libcupsfilters: test page used by nozzle check/head alignment')
+checkdepends=('desktop-file-utils' 'appstream')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+_appid=io.github.ilkerbesken.Ep2920Tool
+
+check() {
+  cd "$pkgname-$pkgver"
+  desktop-file-validate "packaging/common/$_appid.desktop"
+  appstreamcli validate --no-net "packaging/common/$_appid.metainfo.xml"
+  rm -rf "$srcdir/_checkroot"
+  sh packaging/common/install.sh --prefix=/usr --destdir="$srcdir/_checkroot" >/dev/null
+  test "$("$srcdir/_checkroot/usr/bin/$pkgname" --version)" = "$pkgname $pkgver"
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  sh packaging/common/install.sh --prefix=/usr --destdir="$pkgdir"
+  install -Dm644 packaging/common/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

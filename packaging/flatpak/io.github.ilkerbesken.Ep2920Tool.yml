@@ -1,0 +1,133 @@
+app-id: io.github.ilkerbesken.Ep2920Tool
+runtime: org.freedesktop.Platform
+runtime-version: "24.08"
+sdk: org.freedesktop.Sdk
+command: epson-tool
+
+finish-args:
+  # GUI: Wayland öncelikli, X11 yedek.
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # CUPS: yerel/ağ yazıcılarına pycups üzerinden erişim.
+  - --socket=cups
+  - --filesystem=/run/cups:ro
+  # avahi-browse yerine host avahi-daemon; dosya seçimi portal üzerinden.
+  - --share=network
+  - --system-talk-name=org.freedesktop.Avahi
+  - --talk-name=org.freedesktop.portal.*
+  # Tarama çıktıları ve QFileDialog hedefleri.
+  - --filesystem=xdg-documents
+  - --filesystem=xdg-download
+  - --filesystem=xdg-pictures
+  # SANE/USB tarayıcı: ham USB erişimi + USB portalı üzerinden aygıt tanıma.
+  - --device=usb
+  - --usb=all
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+  - '*.a'
+  - '*.la'
+
+modules:
+  # Freedesktop SDK python3 ve pip3 sağlar; modül yalnızca derleme anında doğrular.
+  - name: python3
+    buildsystem: simple
+    build-commands:
+      - python3 -m pip --version
+
+  # PyQt6 tek bir "py3-none-any" tekerlek yayınlamaz: Qt ikilileri ayrı wheel'dedir.
+  - name: pyqt6-qt6
+    buildsystem: simple
+    build-commands:
+      - pip3 install --prefix=/app --no-deps --no-index --find-links=. pyqt6-qt6
+    sources:
+      - type: file
+        url: https://files.pythonhosted.org/packages/f7/eb/4540b5d63a68629b62acb02c4163becdd8d41dca6784fa0fc7feffec6ca5/pyqt6_qt6-6.12.1-py3-none-manylinux_2_34_x86_64.whl
+        sha256: 33208952342131e0477a461e31c654b679fa71b2b32af96422587ed0ea3e47ca
+        dest-filename: pyqt6_qt6-6.12.1-py3-none-manylinux_2_34_x86_64.whl
+        only-arches:
+          - x86_64
+      - type: file
+        url: https://files.pythonhosted.org/packages/4d/92/f38f9a1fe007458cce9d2936bfdae57851bc3c3f0c8412923a73c24d00b0/pyqt6_qt6-6.12.1-py3-none-manylinux_2_39_aarch64.whl
+        sha256: d33dbe32aa5bd9d49dba3ca65b1b96875bf9888447ec3b291253725cad5b7cb2
+        dest-filename: pyqt6_qt6-6.12.1-py3-none-manylinux_2_39_aarch64.whl
+        only-arches:
+          - aarch64
+
+  - name: pyqt6-sip
+    buildsystem: simple
+    build-commands:
+      - pip3 install --prefix=/app --no-deps --no-index --find-links=. pyqt6-sip
+    sources:
+      - type: file
+        url: https://files.pythonhosted.org/packages/70/01/6b4cd724cf503ec58418f40a7a9c110394032ad48e6b209cca0bf2d76769/pyqt6_sip-13.13.1-cp312-cp312-manylinux1_x86_64.manylinux_2_5_x86_64.whl
+        sha256: 5417e01a4b3079d60dc9401739c1a851ec7a2267b67b5cc57424a202b6f75044
+        dest-filename: pyqt6_sip-13.13.1-cp312-cp312-manylinux1_x86_64.manylinux_2_5_x86_64.whl
+        only-arches:
+          - x86_64
+      - type: file
+        url: https://files.pythonhosted.org/packages/cb/ab/7f6b190ebe3e96832a531db2490a09996844159f575c1d5fdcee9988968c/pyqt6_sip-13.13.1-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl
+        sha256: 9ce18cb83284bc233366b9337cdf1dcefd4054aeaa87f9b76650aba240b6193d
+        dest-filename: pyqt6_sip-13.13.1-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl
+        only-arches:
+          - aarch64
+
+  - name: pyqt6
+    buildsystem: simple
+    build-commands:
+      - pip3 install --prefix=/app --no-deps --no-index --find-links=. pyqt6
+    sources:
+      - type: file
+        url: https://files.pythonhosted.org/packages/68/2a/869f7452ba0368b4e1ddbe9679f6fbf1ade5251861a87e1f58acd4215e1b/pyqt6-6.12.1-cp310-abi3-manylinux_2_34_x86_64.whl
+        sha256: b432aa5ffbdaf90a0b909fd47cb1aa908808ae20928561beed0db9fe2ac6347e
+        dest-filename: pyqt6-6.12.1-cp310-abi3-manylinux_2_34_x86_64.whl
+        only-arches:
+          - x86_64
+      - type: file
+        url: https://files.pythonhosted.org/packages/17/10/bd39e3799aefa74501e4f51f0ccaf05d954dca4d86009140fb54b4c42954/pyqt6-6.12.1-cp310-abi3-manylinux_2_39_aarch64.whl
+        sha256: 04d189a18acdd8d5d64f3e99152af42381f26761f1e84c049dec317efe5372a9
+        dest-filename: pyqt6-6.12.1-cp310-abi3-manylinux_2_39_aarch64.whl
+        only-arches:
+          - aarch64
+
+  - name: pillow
+    buildsystem: simple
+    build-commands:
+      - pip3 install --prefix=/app --no-deps --no-index --find-links=. pillow
+    sources:
+      - type: file
+        url: https://files.pythonhosted.org/packages/e6/99/fdf65cc539e266ab93546c261bdf98411fe165c6e4e13f9dbf597097192b/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+        sha256: 42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca
+        dest-filename: pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+        only-arches:
+          - x86_64
+      - type: file
+        url: https://files.pythonhosted.org/packages/3b/bb/9e30e8ed18c20800ee327a12107d5249ad8dc444867b3adfcc21654e3c71/pillow-13.0.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl
+        sha256: 8bf295fe459343bc6093c8e5e0df60bfa189e0fcb775a22e2c2488fdeccc6c0d
+        dest-filename: pillow-13.0.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl
+        only-arches:
+          - aarch64
+
+  # pycups C uzantısıdır: SDK'da libcups başlıkları gerekir (bkz. README).
+  - name: pycups
+    buildsystem: simple
+    build-commands:
+      - pip3 install --prefix=/app --no-deps --no-build-isolation .
+    sources:
+      - type: archive
+        url: https://files.pythonhosted.org/packages/96/c4/b077f0422cd031e4f3a47c75ce0bcf77f2f2e5bf3648f6945a4d09fd44a5/pycups-2.0.4.tar.gz
+        sha256: 843e385c1dbf694996ca84ef02a7f30c28376035588f5fbeacd6bae005cf7c8d
+
+  # Uygulama: ortak kaynak arşivi; kurulum düzeninin TEK KAYNAĞI install.sh'dir.
+  - name: epson-tool
+    buildsystem: simple
+    build-commands:
+      - sh packaging/common/install.sh --prefix=/app --destdir=
+      - install -Dm644 packaging/common/LICENSE /app/share/licenses/epson-tool/LICENSE
+    sources:
+      - type: archive
+        path: ../dist/epson-tool-1.0.0.tar.gz

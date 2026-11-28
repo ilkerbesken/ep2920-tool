@@ -1,0 +1,60 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build packages
+    uses: ./.github/workflows/build.yml
+    with:
+      artifact_prefix: release
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          version=$(sed -n 's/^VERSION="\(.*\)"$/\1/p' packaging/common/metadata.env)
+          tag=$GITHUB_REF_NAME
+          if [ "$tag" != "v$version" ]; then
+            echo "HATA: tag '$tag', metadata.env VERSION='$version' ile uyuşmuyor" >&2
+            exit 1
+          fi
+          files=(dist/*)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo 'HATA: yayınlanacak paket bulunamadı' >&2
+            exit 1
+          fi
+          printf 'Yayınlanacak dosyalar:\n'
+          printf '  %s\n' "${files[@]}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --clobber
+          else
+            gh release create "$tag" --title "$tag" --generate-notes --verify-tag "${files[@]}"
+          fi

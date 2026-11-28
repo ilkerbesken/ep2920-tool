@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 Ilker Besken -->
+<!-- Kimlik, sürüm, lisans ve URL değerleri packaging/common/metadata.env ile aynı tutulmalıdır. -->
+<component type="desktop-application">
+  <id>io.github.ilkerbesken.Ep2920Tool</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <name>ET-2920 Tool</name>
+  <summary>Unofficial control panel for Epson printers</summary>
+  <summary xml:lang="tr">Epson yazıcılar için resmi olmayan kontrol paneli</summary>
+
+  <developer id="io.github.ilkerbesken">
+    <name>Ilker Besken</name>
+  </developer>
+
+  <description>
+    <p>
+      ET-2920 Tool is an unofficial desktop control panel for Epson EcoTank ET-series
+      all-in-one printers. It brings the everyday tasks of the printer together in a
+      single window:
+    </p>
+    <ul>
+      <li>Print PDF documents and images through CUPS, with paper size, quality, color and duplex options</li>
+      <li>Make copies by scanning and printing in one step</li>
+      <li>Scan through SANE, edit and crop pages, and save them as PDF, PNG or JPEG</li>
+      <li>Read ink levels over SNMP</li>
+      <li>Run maintenance tasks: nozzle check, print-head cleaning and head alignment</li>
+    </ul>
+    <p>
+      This project is not affiliated with, endorsed or sponsored by Seiko Epson Corporation.
+      Epson and EcoTank are trademarks of Seiko Epson Corporation.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">io.github.ilkerbesken.Ep2920Tool.desktop</launchable>
+
+  <provides>
+    <binary>epson-tool</binary>
+  </provides>
+
+  <url type="homepage">https://github.com/ilkerbesken/ep2920-tool</url>
+  <url type="bugtracker">https://github.com/ilkerbesken/ep2920-tool/issues</url>
+
+  <categories>
+    <category>Graphics</category>
+    <category>Scanning</category>
+    <category>Printing</category>
+  </categories>
+
+  <keywords>
+    <keyword>printer</keyword>
+    <keyword>scanner</keyword>
+    <keyword>scan</keyword>
+    <keyword>copy</keyword>
+    <keyword>ink</keyword>
+    <keyword>EcoTank</keyword>
+    <keyword>CUPS</keyword>
+    <keyword>SANE</keyword>
+    <keyword xml:lang="tr">yazıcı</keyword>
+    <keyword xml:lang="tr">tarayıcı</keyword>
+    <keyword xml:lang="tr">tarama</keyword>
+    <keyword xml:lang="tr">fotokopi</keyword>
+    <keyword xml:lang="tr">mürekkep</keyword>
+  </keywords>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#BFD7F2</color>
+    <color type="primary" scheme_preference="dark">#003087</color>
+  </branding>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="1.0.0" date="2026-11-28">
+      <description>
+        <p>First packaged release.</p>
+      </description>
+    </release>
+  </releases>
+</component>
