@@ -187,6 +187,23 @@ PY
 
 find_pkg() { # find_pkg AD -> kaynak dizin
     local name=$1 d
+    d=$(python3 - "$name" <<'PY'
+import importlib.util
+import os
+import sys
+
+try:
+    spec = importlib.util.find_spec(sys.argv[1])
+except Exception:
+    spec = None
+if spec is not None:
+    if spec.origin and not spec.origin.startswith("<"):
+        print(os.path.dirname(spec.origin))
+    elif spec.submodule_search_locations:
+        print(next(iter(spec.submodule_search_locations)))
+PY
+    )
+    if [ -n "$d" ] && [ -e "$d" ]; then printf '%s\n' "$d"; return 0; fi
     for d in "$py_purelib/$name" "$py_platlib/$name"; do
         if [ -e "$d" ]; then printf '%s\n' "$d"; return 0; fi
     done

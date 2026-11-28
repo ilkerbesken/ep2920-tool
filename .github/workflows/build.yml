@@ -87,7 +87,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ca-certificates curl git file tar gzip xz-utils coreutils binutils \
+            ca-certificates curl git file tar gzip xz-utils coreutils binutils elfutils \
             desktop-file-utils appstream dpkg dpkg-dev fakeroot \
             rpm libarchive-tools zstd patchelf squashfs-tools \
             flatpak flatpak-builder \
@@ -175,7 +175,7 @@ jobs:
                 set -euo pipefail
                 trap '\''chown -R "$HOST_UID:$HOST_GID" /workspace'\'' EXIT
                 pacman -Syu --noconfirm --needed \
-                  fakeroot bsdtar zstd desktop-file-utils appstream \
+                  fakeroot libarchive zstd desktop-file-utils appstream \
                   python python-pyqt6 python-pillow python-pycups
                 command -v makepkg >/dev/null 2>&1 || { echo "eksik araç: makepkg" >&2; exit 1; }
                 id -u builder >/dev/null 2>&1 || useradd -m -u 1000 builder

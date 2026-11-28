@@ -7,12 +7,13 @@
 #   2) packaging/rpm/check-spec.sh       -> spec'in statik doğrulaması + %install/%files emülasyonu
 #                                          (rpmbuild olmayan makinede de çalışır)
 #   3) rpmbuild yoksa: net mesaj + çıkış 77
-#   4) rpmbuild -bb --define "_topdir packaging/.build/rpm/topdir" --define 'dist %{nil}'
+#   4) CI/rpm veritabanı denetimi -> gerekiyorsa --nodeps
+#   5) rpmbuild -bb --define "_topdir packaging/.build/rpm/topdir" --define 'dist %{nil}'
 #      (SOURCE_DATE_EPOCH = metadata.env RELEASE_EPOCH; ~/rpmbuild KULLANILMAZ)
-#   5) Doğrulama: rpm -qpi/-qpl/--requires, yük (payload) açılıp desktop-file-validate +
+#   6) Doğrulama: rpm -qpi/-qpl/--requires, yük (payload) açılıp desktop-file-validate +
 #      appstreamcli validate --no-net + launcher --version; rpmlint kuruluysa (ölümcül değil)
 #
-# Ortam: CI=true (etkileşimsiz; betik zaten soru sormaz)
+# Ortam: CI=true (etkileşimsiz; BuildRequires denetimi check-spec.sh ile yapılır)
 # Çıkış kodları: 0 başarı, 1 hata, 77 gerekli araç yok (atlandı).
 
 set -euo pipefail
@@ -66,20 +67,51 @@ if ! have rpmbuild; then
        openSUSE: zypper install rpm-build desktop-file-utils AppStream"
 fi
 
-# ---------------------------------------------------------------- 4) rpmbuild
+# ---------------------------------------------------------------- 4) bağımlılık denetimi
+# check-spec.sh BuildRequires'ı statik olarak doğruladı; CI'da RPM veritabanı
+# Ubuntu apt kurulumlarını bilmediği için rpmbuild çözümlemesini atlıyoruz.
+nodeps=0
+case ${CI:-} in
+    true|TRUE|1)
+        nodeps=1
+        log "CI ortamı: rpmbuild --nodeps ile çalıştırılacak"
+        ;;
+esac
+if [ "$nodeps" -eq 0 ]; then
+    if ! have rpm; then
+        nodeps=1
+        warn "rpm veritabanı sorgulanamıyor: rpmbuild --nodeps kullanılacak"
+    else
+        for provider in desktop-file-utils /usr/bin/appstreamcli; do
+            if ! rpm -q --whatprovides "$provider" >/dev/null 2>&1; then
+                nodeps=1
+                warn "rpm veritabanında '$provider' sağlayıcısı yok: --nodeps kullanılacak"
+                break
+            fi
+        done
+    fi
+fi
+
+# ---------------------------------------------------------------- 5) rpmbuild
 topdir=$work/topdir
 rm -rf -- "$topdir"
 mkdir -p -- "$topdir"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 cp -- "$tarball" "$topdir/SOURCES/"
 cp -- "$spec" "$topdir/SPECS/"
 
-log "rpmbuild -bb (topdir: $topdir)"
-SOURCE_DATE_EPOCH=$RELEASE_EPOCH rpmbuild -bb \
-    --define "_topdir $topdir" \
-    --define 'dist %{nil}' \
-    --define 'use_source_date_epoch_as_buildtime 1' \
-    --define 'clamp_mtime_to_source_epoch 1' \
-    --define '_buildhost reproducible' \
+rpmbuild_args=(
+    -bb
+    --define "_topdir $topdir"
+    --define 'dist %{nil}'
+    --define 'use_source_date_epoch_as_buildtime 1'
+    --define 'clamp_mtime_to_source_epoch 1'
+    --define '_buildhost reproducible'
+)
+if [ "$nodeps" -eq 1 ]; then
+    rpmbuild_args+=(--nodeps)
+fi
+log "rpmbuild -bb${nodeps:+ --nodeps} (topdir: $topdir)"
+SOURCE_DATE_EPOCH=$RELEASE_EPOCH rpmbuild "${rpmbuild_args[@]}" \
     "$topdir/SPECS/$(basename -- "$spec")" >&2 || die "rpmbuild başarısız oldu"
 
 built=$topdir/RPMS/noarch/$rpm_name
@@ -94,7 +126,7 @@ mv -f -- "$dist/$rpm_name.tmp.$$" "$dist/$rpm_name"
 rpmfile=$dist/$rpm_name
 log "üretildi: $rpmfile"
 
-# ---------------------------------------------------------------- 5) doğrulama
+# ---------------------------------------------------------------- 6) doğrulama
 v=$work/verify
 rm -rf -- "$v"; mkdir -p -- "$v/root"
 
