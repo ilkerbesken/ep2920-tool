@@ -140,6 +140,11 @@ if have rpm; then
         || die "RPM başlığındaki NEVRA dosya adıyla uyuşmuyor"
     entries=$(rpm -qp --qf '[%{FILEMODES:perms} %{FILENAMES}\n]' "$rpmfile")
     printf '%s\n' "$entries" >&2
+    license_path=$(printf '%s\n' "$entries" | awk '$1 !~ /^d/ && $2 ~ /^\/usr\/share\/licenses\/.*\/LICENSE$/ { print $2; exit }')
+    case $license_path in
+        "/usr/share/licenses/$APP_NAME/LICENSE"|"/usr/share/licenses/$APP_NAME-$VERSION/LICENSE") ;;
+        *) die "RPM lisans yolu beklenen biçimde değil: '$license_path'" ;;
+    esac
     got_list=$(printf '%s\n' "$entries" | awk '$1 !~ /^d/ { print substr($1, 2) " " $2 }' | sort -k2)
     exp_list=$(printf '%s\n' \
         "rwxr-xr-x /usr/bin/$APP_NAME" \
@@ -148,7 +153,7 @@ if have rpm; then
         "rw-r--r-- /usr/share/applications/$APP_ID.desktop" \
         "rw-r--r-- /usr/share/icons/hicolor/256x256/apps/$APP_ID.png" \
         "rw-r--r-- /usr/share/icons/hicolor/scalable/apps/$APP_ID.svg" \
-        "rw-r--r-- /usr/share/licenses/$APP_NAME/LICENSE" \
+        "rw-r--r-- $license_path" \
         "rw-r--r-- /usr/share/metainfo/$APP_ID.metainfo.xml" | sort -k2)
     if [ "$got_list" != "$exp_list" ]; then
         printf 'beklenen:\n%s\nbulunan:\n%s\n' "$exp_list" "$got_list" >&2

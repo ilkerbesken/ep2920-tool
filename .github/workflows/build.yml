@@ -117,8 +117,7 @@ jobs:
           curl -fL --retry 3 -o /tmp/appimagetool-x86_64.AppImage \
             https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x /tmp/appimagetool-x86_64.AppImage
-          (cd /tmp && ./appimagetool-x86_64.AppImage --appimage-extract >/dev/null)
-          sudo ln -sfn /tmp/squashfs-root/AppRun /usr/local/bin/appimagetool
+          sudo install -m 0755 /tmp/appimagetool-x86_64.AppImage /usr/local/bin/appimagetool
           test -x /usr/local/bin/appimagetool
       - name: Install Flatpak runtimes
         if: matrix.format == 'flatpak'

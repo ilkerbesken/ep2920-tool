@@ -195,6 +195,14 @@ log "flatpak-builder (arch=$arch, offline=$FLATPAK_OFFLINE)"
 SOURCE_DATE_EPOCH=$RELEASE_EPOCH flatpak-builder "${builder_opts[@]}" "$builddir" "$manifest" >&2 \
     || die "flatpak-builder başarısız oldu (kaynak önbelleği eksikse FLATPAK_OFFLINE=0 deneyin)"
 
+if have appstreamcli; then
+    appstreamcli validate --no-net "$builddir/app/share/metainfo/$APP_ID.metainfo.xml" >&2 \
+        || die "appstreamcli validate --no-net başarısız oldu"
+    log "appstreamcli validate --no-net: geçti (paket içi kopya)"
+else
+    warn "appstreamcli yok (appstream) — metainfo doğrulaması atlandı"
+fi
+
 # ---------------------------------------------------------------- 5) bundle + doğrulama
 mkdir -p -- "$dist"
 out_tmp=$work/$bundle_name
