@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=ET-2920 Tool
+GenericName=Printer Control Panel
+GenericName[tr]=Yazıcı Kontrol Paneli
+Comment=Print, copy, scan and check ink levels on the ET-2920 printer (unofficial)
+Comment[tr]=ET-2920 yazıcıda yazdırma, kopyalama, tarama ve mürekkep seviyesi (resmi olmayan)
+Exec=et-2920
+Icon=io.github.ilkerbesken.Et2920
+Terminal=false
+Categories=Graphics;Scanning;Printing;
+Keywords=printer;scanner;scan;copy;print;ink;nozzle;maintenance;ET-2920;CUPS;SANE;
+Keywords[tr]=yazıcı;tarayıcı;tarama;fotokopi;kopyala;yazdır;mürekkep;bakım;nozzle;ET-2920;
+StartupNotify=true
+StartupWMClass=ET-2920 Tool

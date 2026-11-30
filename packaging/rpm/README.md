@@ -2,15 +2,15 @@
 
 | Dosya | Ne |
 |---|---|
-| `epson-tool.spec` | RPM spec (BuildArch: noarch). `%install` yalnızca `packaging/common/install.sh`'i çağırır |
+| `et-2920.spec` | RPM spec (BuildArch: noarch). `%install` yalnızca `packaging/common/install.sh`'i çağırır |
 | `build.sh` | kaynak arşivi → statik denetim → `rpmbuild -bb` → doğrulama |
 | `check-spec.sh` | rpmbuild'siz **statik doğrulama + emülasyon** (aşağıda) |
-| `epson-tool.rpmlintrc` | rpmlint filtreleri (`non-executable-script` main.py, `no-manual-page-for-binary`) |
+| `et-2920.rpmlintrc` | rpmlint filtreleri (`non-executable-script` main.py, `no-manual-page-for-binary`) |
 
 Çıktı (dist etiketi dosya adına girmez):
 
 ```
-packaging/dist/epson-tool-<VERSION>-<RELEASE>.noarch.rpm     (şu an RELEASE = 1)
+packaging/dist/et-2920-<VERSION>-<RELEASE>.noarch.rpm     (şu an RELEASE = 1)
 ```
 
 ## Kullanım
@@ -23,29 +23,29 @@ packaging/dist/epson-tool-<VERSION>-<RELEASE>.noarch.rpm     (şu an RELEASE = 1
 
 `build.sh` adımları:
 
-1. `packaging/common/build-source.sh` → `packaging/dist/epson-tool-<VERSION>.tar.gz` (Source0 ile aynı ad ve kök dizin).
+1. `packaging/common/build-source.sh` → `packaging/dist/et-2920-<VERSION>.tar.gz` (Source0 ile aynı ad ve kök dizin).
 2. `check-spec.sh` (her zaman; başarısızsa çıkış 1).
 3. `rpmbuild` yoksa: net mesaj + **çıkış 77**.
 4. `packaging/.build/rpm/topdir/{SOURCES,SPECS,...}` hazırlanır (`~/rpmbuild` kullanılmaz) ve
    `SOURCE_DATE_EPOCH=<RELEASE_EPOCH> rpmbuild -bb --define "_topdir …" --define 'dist %{nil}'`
    (`use_source_date_epoch_as_buildtime`, `clamp_mtime_to_source_epoch` ile).
 5. Doğrulama: `rpm -qpi`, `--requires/--recommends/--suggests`, NEVRA = dosya adı, dosya listesi + modlar
-   (8 dosya + `%dir /usr/share/epson-tool`), yük açılıp (`rpm2cpio | cpio` ya da `bsdtar`) `main.py` = depodaki,
-   `usr/bin/epson-tool --version`, `desktop-file-validate`, `appstreamcli validate --no-net`
-   (paket içindeki kopyalar), bilgi amaçlı `--selftest`; `rpmlint -r epson-tool.rpmlintrc` (kuruluysa, ölümcül değil).
+   (8 dosya + `%dir /usr/share/et-2920`), yük açılıp (`rpm2cpio | cpio` ya da `bsdtar`) `main.py` = depodaki,
+   `usr/bin/et-2920 --version`, `desktop-file-validate`, `appstreamcli validate --no-net`
+   (paket içindeki kopyalar), bilgi amaçlı `--selftest`; `rpmlint -r et-2920.rpmlintrc` (kuruluysa, ölümcül değil).
 
-Kurulum (hedef sistemde): `sudo dnf install ./packaging/dist/epson-tool-<VERSION>-1.noarch.rpm`
+Kurulum (hedef sistemde): `sudo dnf install ./packaging/dist/et-2920-<VERSION>-1.noarch.rpm`
 
 ## Spec özeti
 
 - `Source0: %{url}/archive/v%{version}/%{name}-%{version}.tar.gz` — GitHub etiket arşivi; yerelde/CI'da aynı adlı
-  `build-source.sh` arşivi SOURCES'a konur (ikisinde de kök dizin `epson-tool-<VERSION>/`, içinde `main.py` +
+  `build-source.sh` arşivi SOURCES'a konur (ikisinde de kök dizin `et-2920-<VERSION>/`, içinde `main.py` +
   `packaging/common/`).
 - `%prep`: `%autosetup -n %{name}-%{version}` · `%build`: boş · `%install`:
   `DESTDIR=%{buildroot} PREFIX=%{_prefix} sh packaging/common/install.sh`
-- `%check`: `desktop-file-validate`, `appstreamcli validate --no-net`, `epson-tool --version` (BUILDROOT içinde).
+- `%check`: `desktop-file-validate`, `appstreamcli validate --no-net`, `et-2920 --version` (BUILDROOT içinde).
 - `%files`: tam liste (7 dosya + `%dir %{_datadir}/%{name}`) ve `%license packaging/common/LICENSE`
-  (`/usr/share/licenses/epson-tool/LICENSE`).
+  (`/usr/share/licenses/et-2920/LICENSE`).
 - Bağımlılıklar (`common/DEPENDENCIES.md`; Fedora adları mdapi/rawhide ile doğrulandı):
 
 | Tür | Fedora | openSUSE (`%if 0%{?suse_version}`, **doğrulanmadı**) |

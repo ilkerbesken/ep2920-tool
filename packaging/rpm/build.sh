@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# epson-tool — Fedora/openSUSE ikili RPM'i üretir:
+# et-2920 — Fedora/openSUSE ikili RPM'i üretir:
 #   packaging/dist/<APP_NAME>-<VERSION>-<RELEASE>.noarch.rpm      (dist etiketi YOK)
 #
 # Akış:
@@ -32,7 +32,7 @@ repo_root=$(cd -- "$pkg_dir/.." && pwd -P)
 common=$pkg_dir/common
 dist=$pkg_dir/dist
 work=$pkg_dir/.build/rpm
-spec=$script_dir/epson-tool.spec
+spec=$script_dir/et-2920.spec
 
 [ -r "$common/metadata.env" ] || die "metadata.env bulunamadı: $common/metadata.env"
 # shellcheck source=../common/metadata.env
@@ -194,7 +194,7 @@ fi
 
 if have rpmlint; then
     log "rpmlint (bulgular ölümcül değil)"
-    rpmlint -r "$script_dir/epson-tool.rpmlintrc" "$spec" "$rpmfile" >&2 || warn "rpmlint bulgu bildirdi"
+    rpmlint -r "$script_dir/et-2920.rpmlintrc" "$spec" "$rpmfile" >&2 || warn "rpmlint bulgu bildirdi"
 else
     log "rpmlint yok — atlandı"
 fi

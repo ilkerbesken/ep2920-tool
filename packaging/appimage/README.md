@@ -3,7 +3,7 @@
 `build.sh`, ortak kaynak arşivinden tek dosyalık bir AppImage üretir:
 
 ```
-packaging/dist/epson-tool-1.0.0-x86_64.AppImage
+packaging/dist/et-2920-1.0.1-x86_64.AppImage
 ```
 
 Sürüm, `APP_ID`, bakımcı ve URL'ler `packaging/common/metadata.env`'den okunur; kurulum düzeni
@@ -39,10 +39,10 @@ Gerekli araç yoksa çıkış kodu **77** (atlandı), hata **1**, başarı **0**
 ## Ne yapar
 
 1. `metadata.env`'i source eder; `packaging/common/build-source.sh` ile
-   `packaging/dist/epson-tool-<VERSION>.tar.gz` üretir ve stdout SHA'sını arşivle karşılaştırır.
+   `packaging/dist/et-2920-<VERSION>.tar.gz` üretir ve stdout SHA'sını arşivle karşılaştırır.
 2. Arşivi `packaging/.build/appimage/src/` içine açar; içindeki `install.sh --prefix=/usr
    --destdir=packaging/.build/appimage/appdir` çalıştırır (launcher, `main.py`, `VERSION`, `.desktop`,
-   simge, metainfo). Lisansı `usr/share/licenses/epson-tool/LICENSE` altına kopyalar.
+   simge, metainfo). Lisansı `usr/share/licenses/et-2920/LICENSE` altına kopyalar.
 3. AppImage köküne `AppRun`, `<APP_ID>.desktop` ve `<APP_ID>.png` koyar. `AppRun` çalışma anında
    `APPDIR`'i bulur, `PATH`/`LD_LIBRARY_PATH`/`PYTHONHOME`/`PYTHONPATH`/`QT_PLUGIN_PATH`/`XDG_DATA_DIRS`
    ayarlar ve ortak launcher'a devreder; GUI'yi doğrudan başlatmaz.
@@ -63,7 +63,7 @@ Gerekli araç yoksa çıkış kodu **77** (atlandı), hata **1**, başarı **0**
    Zaman damgaları `RELEASE_EPOCH` ile sabitlenir; `-n` AppStream denetimini atlar (appstreamcli isteğe
    bağlıdır).
 6. Doğrulama: çıktı yeniden `extract-runtime` ile doğrulanır, `appimagetool --appimage-extract` ile açılır;
-   paketteki `main.py` = depodaki, `AppRun --version` = `epson-tool <VERSION>`, gömülü Python'un
+   paketteki `main.py` = depodaki, `AppRun --version` = `et-2920 <VERSION>`, gömülü Python'un
    `sys.prefix` AppDir içi, `AppRun --selftest` (bilgi amaçlı, GUI'siz) ve isteğe bağlı
    `desktop-file-validate` ile `appstreamcli validate --no-net`. Bu appimagetool sürümünde `-l`
    "To be implemented" döndüğü için liste doğrulaması `--appimage-extract` ile yapılır.

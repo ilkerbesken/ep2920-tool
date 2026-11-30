@@ -1,29 +1,29 @@
 #!/bin/sh
-# epson-tool launcher — PREFIX/bin/epson-tool olarak kurulur (install.sh).
+# et-2920 launcher — PREFIX/bin/et-2920 olarak kurulur (install.sh).
 #
 # main.py'yi kendi gerçek konumuna göre bulur:
-#   1) <bu betiğin dizini>/../share/epson-tool/main.py   (/usr, /usr/local, /app, AppDir/usr ...)
-#   2) /usr/share/epson-tool/main.py                       (yedek)
+#   1) <bu betiğin dizini>/../share/et-2920/main.py   (/usr, /usr/local, /app, AppDir/usr ...)
+#   2) /usr/share/et-2920/main.py                       (yedek)
 #
 # Ortam değişkenleri:
-#   EPSON_TOOL_PYTHON   Python yorumlayıcısı (varsayılan: python3)
+#   ET2920_PYTHON   Python yorumlayıcısı (varsayılan: python3)
 #
 # Yalnızca İLK argüman olarak tanınan bayraklar:
-#   --version    PREFIX/share/epson-tool/VERSION dosyasındaki sürümü yazar
+#   --version    PREFIX/share/et-2920/VERSION dosyasındaki sürümü yazar
 #   --selftest   GUI açmadan zorunlu Python modüllerinin içe aktarılabildiğini denetler
 #   --help       bu yardımı yazar
 # Diğer tüm argümanlar main.py'ye (QApplication'a) aynen iletilir.
 
 set -u
 
-prog=epson-tool
-PY=${EPSON_TOOL_PYTHON:-python3}
+prog=et-2920
+PY=${ET2920_PYTHON:-python3}
 
 self=$(readlink -f -- "$0" 2>/dev/null) || self=$0
 bindir=$(dirname -- "$self")
 
 datadir=
-for d in "$bindir/../share/epson-tool" /usr/share/epson-tool; do
+for d in "$bindir/../share/et-2920" /usr/share/et-2920; do
     if [ -f "$d/main.py" ]; then
         datadir=$(cd -- "$d" && pwd -P) || datadir=$d
         break
@@ -36,7 +36,7 @@ die() {
 }
 
 need_datadir() {
-    [ -n "$datadir" ] || die "main.py bulunamadı (aranan: $bindir/../share/epson-tool/main.py, /usr/share/epson-tool/main.py)"
+    [ -n "$datadir" ] || die "main.py bulunamadı (aranan: $bindir/../share/et-2920/main.py, /usr/share/et-2920/main.py)"
 }
 
 case ${1-} in
@@ -51,7 +51,7 @@ case ${1-} in
         ;;
     --selftest)
         need_datadir
-        command -v "$PY" >/dev/null 2>&1 || die "Python yorumlayıcısı bulunamadı: $PY (EPSON_TOOL_PYTHON ile değiştirilebilir)"
+        command -v "$PY" >/dev/null 2>&1 || die "Python yorumlayıcısı bulunamadı: $PY (ET2920_PYTHON ile değiştirilebilir)"
         # -I KULLANILMAZ: AppImage/Flatpak PYTHONPATH ile modül sağlayabilir.
         # PYTHONSAFEPATH=1 (Python >= 3.11) geçerli dizini sys.path'e eklemez;
         # eski sürümler bu değişkeni yok sayar.
@@ -66,7 +66,7 @@ for mod in ("PyQt6.QtWidgets", "PIL", "cups", "sane"):
     except Exception as exc:
         missing.append("%s (%s: %s)" % (mod, type(exc).__name__, exc))
 if missing:
-    sys.stderr.write("epson-tool: eksik Python modülleri:\n")
+    sys.stderr.write("et-2920: eksik Python modülleri:\n")
     for m in missing:
         sys.stderr.write("  - %s\n" % m)
     print("FAIL")
@@ -76,7 +76,7 @@ print("OK")
         ;;
     --help|-h)
         printf 'Kullanım: %s [--version | --selftest | --help | Qt seçenekleri...]\n' "$prog"
-        printf 'Ortam: EPSON_TOOL_PYTHON=<yorumlayıcı> (varsayılan: python3)\n'
+        printf 'Ortam: ET2920_PYTHON=<yorumlayıcı> (varsayılan: python3)\n'
         exit 0
         ;;
 esac

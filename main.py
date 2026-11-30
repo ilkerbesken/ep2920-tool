@@ -12,8 +12,15 @@ from PyQt6.QtWidgets import (
     QSlider, QCheckBox, QSizePolicy, QGridLayout, QGroupBox, QDialog,
     QDoubleSpinBox
 )
-from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize, QTimer
-from PyQt6.QtGui import QIcon, QPixmap, QFont, QColor, QPalette, QImage, QPainter, QPen, QPainterPath
+from PyQt6.QtCore import (
+    Qt, QThread, pyqtSignal, QSize, QTimer, QRectF, QPointF, QRect,
+    QPropertyAnimation, QVariantAnimation, QEasingCurve, pyqtProperty,
+    QSettings, QLocale
+)
+from PyQt6.QtGui import (
+    QIcon, QPixmap, QFont, QColor, QPalette, QImage, QPainter, QPen,
+    QPainterPath, QBrush, QFontMetrics
+)
 
 try:
     import cups
@@ -28,71 +35,125 @@ except ImportError:
     SANE_AVAILABLE = False
 
 
-EPSON_BLUE = "#003087"
-EPSON_CYAN = "#0071CE"
+# ── Design tokens (zinc neutrals, light theme) ──
+BG_APP = "#FAFAFA"
+BG_SURFACE = "#FFFFFF"
+BG_MUTED = "#F4F4F5"
+FG = "#09090B"
+FG_MUTED = "#71717A"
+FG_SUBTLE = "#A1A1AA"
+LINE = "#E4E4E7"
+LINE_STRONG = "#D4D4D8"
+RADIUS_SM = 6
+RADIUS_MD = 8
+RADIUS_LG = 12
+
+BRAND_BLUE = "#003087"
+BRAND_CYAN = "#0071CE"
+PRINTER_VENDOR_KEYWORD = "epson"  # matches the device name reported by the system
 ACCENT = "#003087"
 ACCENT_HOVER = "#004DB3"
-BG_DARK = "#F2F3F5"
-BG_SIDEBAR = "#FFFFFF"
-BG_CARD = "#FFFFFF"
-BG_HOVER = "#EBF0FB"
-BG_LIGHT = "#E0E6F0"
-TEXT_PRIMARY = "#1A1A1A"
-TEXT_SECONDARY = "#666666"
 SUCCESS = "#27AE60"
 DANGER = "#E74C3C"
-BORDER = "rgba(0,0,0,0.1)"
+DESTRUCTIVE = "#E5484D"
 SHADOW = "rgba(0,0,0,0.15)"
 
-# Tile colors (Epson Smart Panel style)
+# Backward-compatible aliases
+BG_DARK = BG_APP
+BG_CARD = BG_SURFACE
+BG_SIDEBAR = BG_SURFACE
+BG_LIGHT = BG_MUTED
+BG_HOVER = BG_MUTED
+TEXT_PRIMARY = FG
+TEXT_SECONDARY = FG_MUTED
+BORDER = LINE
+
+# Page accent colors
 TILE_PRINT = "#9B59B6"
 TILE_SCAN = "#27AE60"
 TILE_COPY = "#2980B9"
 TILE_MAINT = "#E74C3C"
 
+# Motion
+DUR_PRESS = 160
+DUR_HOVER = 160
+DUR_POPUP = 200
+
+FONT_STACK = "'Inter', 'Geist', 'Segoe UI', 'Noto Sans', sans-serif"
+
+
+def tint(hex_color, alpha=0.10):
+    c = QColor(hex_color)
+    return f"rgba({c.red()},{c.green()},{c.blue()},{alpha})"
+
+
+def shade(hex_color, f=0.9):
+    c = QColor(hex_color)
+    return QColor(
+        max(0, min(255, int(c.red() * f))),
+        max(0, min(255, int(c.green() * f))),
+        max(0, min(255, int(c.blue() * f))),
+    ).name()
+
+
+def ease_out():
+    """cubic-bezier(0.23, 1, 0.32, 1)"""
+    curve = QEasingCurve(QEasingCurve.Type.BezierSpline)
+    curve.addCubicBezierSegment(QPointF(0.23, 1.0), QPointF(0.32, 1.0), QPointF(1.0, 1.0))
+    return curve
+
+
+def _lerp_color(a, b, t):
+    return QColor(
+        round(a.red() + (b.red() - a.red()) * t),
+        round(a.green() + (b.green() - a.green()) * t),
+        round(a.blue() + (b.blue() - a.blue()) * t),
+        round(a.alpha() + (b.alpha() - a.alpha()) * t),
+    )
+
+
+def _animation(owner, duration, callback):
+    """0.0 → 1.0 eased QVariantAnimation; callback receives the current value."""
+    anim = QVariantAnimation(owner)
+    anim.setDuration(duration)
+    anim.setEasingCurve(ease_out())
+    anim.setStartValue(0.0)
+    anim.setEndValue(1.0)
+    anim.valueChanged.connect(lambda v: callback(float(v)))
+    return anim
+
 
 STYLESHEET = f"""
 QMainWindow, QWidget#central {{
-    background-color: {BG_DARK};
+    background-color: {BG_APP};
 }}
 QWidget {{
-    color: {TEXT_PRIMARY};
-    font-family: 'Inter', 'Segoe UI', 'Noto Sans', sans-serif;
+    color: {FG};
+    font-family: {FONT_STACK};
     font-size: 13px;
 }}
 
-/* ── Tile nav buttons ── */
+/* ── Legacy nav tile (replaced by SidebarNav in page layout) ── */
 QPushButton#navBtn {{
-    background: #ECECEC;
+    background: {BG_MUTED};
     border: none;
-    color: {TEXT_PRIMARY};
+    color: {FG};
     font-size: 12px;
     font-weight: 600;
     padding: 10px 14px;
     text-align: left;
     border-radius: 0px;
 }}
-QPushButton#navBtn:hover {{
-    background: #DDEEFF;
-    color: {ACCENT};
-}}
-QPushButton#navBtn[active=true] {{
-    background: #D6E4FF;
-    color: {ACCENT};
-    font-weight: 700;
-    border-left: 4px solid {ACCENT};
-}}
 
 /* ── Primary CTA button ── */
 QPushButton#primaryBtn {{
-    background: {EPSON_BLUE};
+    background: {ACCENT};
     color: white;
     border: none;
-    border-radius: 8px;
-    padding: 10px 28px;
+    border-radius: {RADIUS_MD}px;
+    padding: 9px 24px;
     font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.3px;
+    font-weight: 600;
 }}
 QPushButton#primaryBtn:hover {{
     background: {ACCENT_HOVER};
@@ -101,77 +162,87 @@ QPushButton#primaryBtn:pressed {{
     background: #002060;
 }}
 QPushButton#primaryBtn:disabled {{
-    background: #CCCCCC;
-    color: #888888;
+    background: {BG_MUTED};
+    color: {FG_SUBTLE};
 }}
 
 /* ── Secondary button ── */
 QPushButton#secondaryBtn {{
-    background: #FFFFFF;
-    color: {TEXT_PRIMARY};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-    padding: 8px 20px;
-    font-size: 12px;
+    background: {BG_SURFACE};
+    color: {FG};
+    border: 1px solid {LINE_STRONG};
+    border-radius: {RADIUS_MD}px;
+    padding: 8px 18px;
+    font-size: 13px;
     font-weight: 600;
 }}
 QPushButton#secondaryBtn:hover {{
-    background: #EBF0FB;
-    border-color: {ACCENT};
-    color: {ACCENT};
+    background: {BG_MUTED};
 }}
 QPushButton#secondaryBtn:pressed {{
-    background: #D6E4FF;
+    background: {LINE};
+}}
+QPushButton#secondaryBtn:disabled {{
+    background: {BG_MUTED};
+    color: {FG_SUBTLE};
 }}
 
 /* ── Danger button ── */
 QPushButton#dangerBtn {{
-    background: #E74C3C;
+    background: {DESTRUCTIVE};
     color: white;
     border: none;
-    border-radius: 8px;
-    padding: 8px 20px;
-    font-size: 12px;
-    font-weight: 700;
+    border-radius: {RADIUS_MD}px;
+    padding: 8px 18px;
+    font-size: 13px;
+    font-weight: 600;
 }}
 QPushButton#dangerBtn:hover {{
-    background: #C0392B;
+    background: #CD3E43;
 }}
 QPushButton#dangerBtn:pressed {{
-    background: #A93226;
+    background: #B8363B;
 }}
 QPushButton#dangerBtn:disabled {{
-    background: #CCCCCC;
-    color: #888888;
+    background: {BG_MUTED};
+    color: {FG_SUBTLE};
 }}
 
 /* ── Cards ── */
 QFrame#card {{
-    background: {BG_CARD};
-    border-radius: 10px;
-    border: 1px solid {BORDER};
-}}
-QFrame#card:hover {{
-    border: 1px solid rgba(0,48,135,0.3);
-    background: {BG_HOVER};
+    background: {BG_SURFACE};
+    border-radius: {RADIUS_LG}px;
+    border: 1px solid {LINE};
 }}
 QFrame#previewCard {{
-    background: #F8F9FA;
-    border-radius: 10px;
-    border: 1px solid rgba(0,48,135,0.15);
-}}
-QFrame#previewCard:hover {{
-    border: 1px solid rgba(0,48,135,0.3);
+    background: {BG_MUTED};
+    border-radius: {RADIUS_LG}px;
+    border: 1px solid {LINE};
 }}
 
 /* ── Form elements ── */
+QLineEdit {{
+    background: {BG_SURFACE};
+    border: 1px solid {LINE_STRONG};
+    border-radius: {RADIUS_MD}px;
+    padding: 6px 12px;
+    color: {FG};
+    min-height: 22px;
+    selection-background-color: {tint(ACCENT, 0.2)};
+}}
+QLineEdit:focus {{
+    border: 1px solid {ACCENT};
+}}
 QComboBox {{
-    background: {BG_CARD};
-    border: 1px solid {BORDER};
-    border-radius: 7px;
-    padding: 6px 10px;
-    color: {TEXT_PRIMARY};
-    min-height: 30px;
+    background: {BG_SURFACE};
+    border: 1px solid {LINE_STRONG};
+    border-radius: {RADIUS_MD}px;
+    padding: 6px 28px 6px 12px;
+    color: {FG};
+    min-height: 22px;
+}}
+QComboBox:hover {{
+    background: {BG_MUTED};
 }}
 QComboBox:focus {{
     border: 1px solid {ACCENT};
@@ -190,11 +261,11 @@ QComboBox::down-arrow {{
     background: transparent;
 }}
 QComboBox QAbstractItemView {{
-    background: {BG_CARD};
-    border: 1px solid {BORDER};
+    background: {BG_SURFACE};
+    border: 1px solid {LINE};
     border-radius: 0px;
-    color: {TEXT_PRIMARY};
-    selection-background-color: rgba(0,48,135,0.12);
+    color: {FG};
+    selection-background-color: {BG_MUTED};
     outline: none;
     padding: 0px;
     margin: 0px;
@@ -202,40 +273,40 @@ QComboBox QAbstractItemView {{
     border-bottom: none;
 }}
 QComboBox QAbstractItemView::item {{
-    padding: 6px 10px;
+    padding: 6px 12px;
     min-height: 28px;
     border: none;
 }}
 QComboBox QAbstractItemView::item:selected {{
-    background: rgba(0,48,135,0.12);
-    color: {TEXT_PRIMARY};
+    background: {BG_MUTED};
+    color: {FG};
 }}
 QComboBox QAbstractScrollArea::viewport {{
-    background: {BG_CARD};
+    background: {BG_SURFACE};
 }}
 QComboBox QListView {{
-    background: {BG_CARD};
+    background: {BG_SURFACE};
     border: none;
     outline: none;
     padding: 0px;
     margin: 0px;
 }}
 QComboBoxPrivateContainer {{
-    background: {BG_CARD};
-    border: 1px solid {BORDER};
+    background: {BG_SURFACE};
+    border: 1px solid {LINE};
     padding: 0px;
     margin: 0px;
 }}
 QComboBoxPrivateScroller {{
-    background: {BG_CARD};
+    background: {BG_SURFACE};
 }}
 QSpinBox, QDoubleSpinBox {{
-    background: {BG_CARD};
-    border: 1px solid {BORDER};
-    border-radius: 7px;
-    padding: 6px 36px 6px 10px;
-    color: {TEXT_PRIMARY};
-    min-height: 30px;
+    background: {BG_SURFACE};
+    border: 1px solid {LINE_STRONG};
+    border-radius: {RADIUS_MD}px;
+    padding: 6px 36px 6px 12px;
+    color: {FG};
+    min-height: 22px;
 }}
 QSpinBox:focus, QDoubleSpinBox:focus {{
     border: 1px solid {ACCENT};
@@ -245,147 +316,166 @@ QSpinBox::up-button, QDoubleSpinBox::up-button {{
     subcontrol-position: top right;
     width: 26px;
     height: 50%;
-    background: #E0E6F0;
+    background: {BG_MUTED};
     border: none;
-    border-left: 1px solid {BORDER};
-    border-top-right-radius: 7px;
+    border-left: 1px solid {LINE};
+    border-top-right-radius: {RADIUS_MD}px;
 }}
 QSpinBox::down-button, QDoubleSpinBox::down-button {{
     subcontrol-origin: border;
     subcontrol-position: bottom right;
     width: 26px;
     height: 50%;
-    background: #E0E6F0;
+    background: {BG_MUTED};
     border: none;
-    border-left: 1px solid {BORDER};
-    border-bottom-right-radius: 7px;
+    border-left: 1px solid {LINE};
+    border-bottom-right-radius: {RADIUS_MD}px;
 }}
 QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
 QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {{
-    background: #C8D4E8;
+    background: {LINE};
 }}
 QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{
     width: 0; height: 0;
     border-left: 4px solid transparent;
     border-right: 4px solid transparent;
-    border-bottom: 5px solid #333333;
+    border-bottom: 5px solid {FG_MUTED};
 }}
 QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{
     width: 0; height: 0;
     border-left: 4px solid transparent;
     border-right: 4px solid transparent;
-    border-top: 5px solid #333333;
+    border-top: 5px solid {FG_MUTED};
 }}
-QDialog {{
-    background: {BG_DARK};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
+QDialog, QMessageBox {{
+    background: {BG_SURFACE};
+}}
+QMenu {{
+    background: {BG_SURFACE};
+    border: 1px solid {LINE};
+    border-radius: {RADIUS_MD}px;
+    padding: 4px;
+}}
+QMenu::item {{
+    padding: 6px 12px;
+    border-radius: {RADIUS_SM}px;
+    color: {FG};
+}}
+QMenu::item:selected {{
+    background: {BG_MUTED};
+}}
+QMenu::separator {{
+    height: 1px;
+    background: {LINE};
+    margin: 4px 0;
+}}
+QToolTip {{
+    background: {FG};
+    color: #FFFFFF;
+    border: none;
+    border-radius: {RADIUS_SM}px;
+    padding: 6px 10px;
+    font-size: 12px;
 }}
 
 /* ── Labels ── */
 QLabel#title {{
-    font-size: 20px;
+    font-size: 22px;
     font-weight: 700;
-    color: {TEXT_PRIMARY};
+    letter-spacing: -0.4px;
+    color: {FG};
 }}
 QLabel#subtitle {{
-    font-size: 12px;
-    color: {TEXT_SECONDARY};
+    font-size: 13px;
+    color: {FG_MUTED};
 }}
 QLabel#sectionLabel {{
-    font-size: 10px;
-    font-weight: 700;
-    color: {TEXT_SECONDARY};
-    letter-spacing: 1.5px;
+    font-size: 11px;
+    font-weight: 600;
+    color: {FG_MUTED};
+    letter-spacing: 0.8px;
     text-transform: uppercase;
+    border-radius: 0px;
 }}
 QLabel#pageNum {{
     background: {ACCENT};
     color: white;
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 600;
     border-radius: 8px;
     padding: 2px 7px;
     min-width: 18px;
 }}
 QLabel#badge {{
-    background: rgba(0,48,135,0.08);
+    background: {tint(ACCENT, 0.08)};
     color: {ACCENT};
-    font-size: 10px;
-    font-weight: 700;
-    border-radius: 6px;
-    border: 1px solid rgba(0,48,135,0.2);
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: {RADIUS_SM}px;
+    border: 1px solid {tint(ACCENT, 0.2)};
     padding: 2px 7px;
 }}
 
 /* ── Progress bars ── */
 QProgressBar {{
-    background: rgba(0,0,0,0.08);
-    border-radius: 4px;
-    height: 6px;
+    background: {BG_MUTED};
+    border-radius: 3px;
+    max-height: 6px;
+    min-height: 6px;
     text-align: center;
     border: none;
 }}
 QProgressBar::chunk {{
     background: {ACCENT};
-    border-radius: 4px;
+    border-radius: 3px;
 }}
 
 /* ── Scrollbars ── */
 QScrollArea {{ border: none; background: transparent; }}
 QScrollBar:vertical {{
     background: transparent;
-    width: 4px;
+    width: 8px;
     margin: 2px 0;
 }}
 QScrollBar::handle:vertical {{
-    background: rgba(0,0,0,0.15);
-    border-radius: 2px;
-    min-height: 20px;
+    background: {LINE_STRONG};
+    border-radius: 4px;
+    min-height: 24px;
 }}
 QScrollBar::handle:vertical:hover {{
-    background: rgba(0,48,135,0.4);
+    background: {FG_SUBTLE};
 }}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; width: 0; border: none; background: none; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
 QScrollBar:horizontal {{
     background: transparent;
-    height: 4px;
+    height: 8px;
     margin: 0 2px;
 }}
 QScrollBar::handle:horizontal {{
-    background: rgba(0,0,0,0.15);
-    border-radius: 2px;
-    min-width: 20px;
+    background: {LINE_STRONG};
+    border-radius: 4px;
+    min-width: 24px;
 }}
 QScrollBar::handle:horizontal:hover {{
-    background: rgba(0,48,135,0.4);
+    background: {FG_SUBTLE};
 }}
-QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; height: 0; border: none; background: none; }}
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{ background: transparent; }}
 
-/* ── Checkboxes ── */
+/* ── Checkboxes (Switch paints itself) ── */
 QCheckBox {{
     spacing: 8px;
-    color: {TEXT_PRIMARY};
-    font-size: 12px;
-    background: transparent;
-}}
-QCheckBox::indicator {{
-    width: 18px;
-    height: 18px;
-    border-radius: 9px;
-    border: 2px solid rgba(0,0,0,0.25);
-    background: transparent;
-}}
-QCheckBox::indicator:checked {{
-    border: 2px solid {ACCENT};
+    color: {FG};
+    font-size: 13px;
     background: transparent;
 }}
 
 /* ── Sliders ── */
 QSlider::groove:horizontal {{
-    background: rgba(0,0,0,0.1);
-    height: 3px;
-    border-radius: 1px;
+    background: {BG_MUTED};
+    height: 4px;
+    border-radius: 2px;
 }}
 QSlider::handle:horizontal {{
     background: white;
@@ -393,7 +483,7 @@ QSlider::handle:horizontal {{
     width: 14px;
     height: 14px;
     border-radius: 7px;
-    margin: -5px 0;
+    margin: -6px 0;
 }}
 QSlider::handle:horizontal:hover {{
     background: {ACCENT};
@@ -401,9 +491,216 @@ QSlider::handle:horizontal:hover {{
 }}
 QSlider::sub-page:horizontal {{
     background: {ACCENT};
-    border-radius: 1px;
+    border-radius: 2px;
 }}
 """
+
+
+# ==== I18N ====
+def _detect_language():
+    """Ayardan ("auto"/"tr"/"en") etkin dili çözer; QApplication gerekmez."""
+    try:
+        setting = str(QSettings("et-2920", "et-2920").value("language", "auto"))
+    except Exception:
+        setting = "auto"
+    if setting in ("tr", "en"):
+        return setting
+    try:
+        return "tr" if QLocale.system().name().lower().startswith("tr") else "en"
+    except Exception:
+        return "en"
+
+
+LANG = _detect_language()
+
+
+def _(text, **kw):
+    """Türkçe kaynak metin anahtardır; LANG == "en" ise EN sözlüğünden çevrilir."""
+    out = EN.get(text, text) if LANG == "en" else text
+    return out.format(**kw) if kw else out
+
+
+def set_language(code):
+    """Dil tercihini ("auto"/"tr"/"en") QSettings'e yazar (uygulama yeniden başlayınca geçerli olur)."""
+    if code not in ("auto", "tr", "en"):
+        code = "auto"
+    st = QSettings("et-2920", "et-2920")
+    st.setValue("language", code)
+    st.sync()
+
+
+def current_language_setting():
+    try:
+        v = str(QSettings("et-2920", "et-2920").value("language", "auto"))
+    except Exception:
+        return "auto"
+    return v if v in ("auto", "tr", "en") else "auto"
+
+
+EN_MAIN = {  # Paket 1 (bu paket)
+    "ET-2920 — Kontrol Paneli": "ET-2920 — Control Panel",
+    "Kontrol Paneli": "Control Panel",
+    "⌘K  Komutlar": "⌘K  Commands",
+    "Yazdır": "Print",
+    "Tara": "Scan",
+    "Kopyala": "Copy",
+    "Bakım": "Maintenance",
+    "Mürekkep": "Ink",
+    "Mürekkep Seviyeleri": "Ink Levels",
+    "Siyah": "Black",
+    "Sarı": "Yellow",
+    "Bilgi alınamadı": "Information unavailable",
+    "Kapat": "Close",
+    "Yazıcı kontrol ediliyor...": "Checking printer...",
+    "CUPS bulunamadı": "CUPS not found",
+    "Yazıcı bulunamadı": "Printer not found",
+    "CUPS bağlantı hatası": "CUPS connection error",
+    "{name} sayfasına git": "Go to {name} page",
+    "Sayfa": "Page",
+    "Yazdırmak için dosya seç": "Choose a file to print",
+    "Yazıcı listesini yenile": "Refresh printer list",
+    "Nozul testi yazdır": "Print nozzle test",
+    "Baş temizlemeyi başlat": "Start head cleaning",
+    "Hizalama sayfası yazdır": "Print alignment page",
+    "Dili değiştir: English": "Switch language: English",
+    "Dil": "Language",
+    "Dil değiştirildi": "Language changed",
+    "Uygulama yeniden başlatılsın mı? Taranan kaydedilmemiş sayfalar kaybolur.": "Restart the app now? Unsaved scanned pages will be lost.",
+    "Dil değiştirilemedi: {err}": "Could not change the language: {err}",
+    "Nozzle kontrol sayfası yazdırıldı.": "Nozzle check page printed.",
+    "Hata: {err}": "Error: {err}",
+    "Kafa temizleme işlemi başlatıldı.": "Head cleaning started.",
+    "CUPS kullanılamıyor.": "CUPS is not available.",
+    "Hizalama sayfası yazdırıldı. Çıktıya göre hizalama değerini giriniz.": "Alignment page printed. Enter the alignment value based on the printout.",
+    "Bilinmeyen işlem.": "Unknown operation.",
+    "Yazıcı Bakımı": "Printer Maintenance",
+    "Yazıcı kafasını temizleyin, hizalayın ve test edin.": "Clean, align and test the print head.",
+    "Nozzle Kontrol Sayfası Yazdır": "Print Nozzle Check Page",
+    "Nozzle Kontrolü": "Nozzle Check",
+    "Yazıcı kafasının tıkalı olup olmadığını kontrol eder. Test sayfası yazdırır.": "Checks whether the print head is clogged. Prints a test page.",
+    "Kafa Temizlemeyi Başlat": "Start Head Cleaning",
+    "Kafa Temizleme": "Head Cleaning",
+    "Tıkalı kafa memelerini temizler. Mürekkep tüketir, gerektiğinde kullanın.": "Clears clogged nozzles. Uses ink, so run it only when needed.",
+    "⚠ Bu işlem mürekkep tüketir.": "⚠ This operation uses ink.",
+    "Hizalama Sayfası Yazdır": "Print Alignment Page",
+    "Kafa Hizalama": "Head Alignment",
+    "Çift çizgi veya bulanık baskı sorunlarını giderir. Test sayfası yazdırıp hizalama değerini girersiniz.": "Fixes double lines and blurry prints. Print a test page, then enter the alignment value.",
+    "İşlem çalışıyor...": "Operation in progress...",
+    "Yazıcı bulunamadı.": "Printer not found.",
+    "python-sane kuruluyor...": "Installing python-sane...",
+    "paru ile deneniyor...": "Trying with paru...",
+    "Tarama özelliği için <b>python-sane</b> paketi gerekiyor.\nŞimdi kurmak ister misiniz?": "Scanning requires the <b>python-sane</b> package.\nWould you like to install it now?",
+    "Atla (Tarama olmadan devam et)": "Skip (continue without scanning)",
+    "↓  Kur ve Devam Et": "↓  Install and Continue",
+    "✓Kurulum tamamlandı!": "✓Installation complete!",
+    "✗Kurulum başarısız. Atla'ya basarak devam edebilirsiniz.": "✗Installation failed. Press Skip to continue.",
+    "Komut ara…": "Search commands…",
+    "Sonuç yok": "No results",
+}
+EN_PRINT_COPY = {
+    "python-cups kurulu değil.": "python-cups is not installed.",
+    "PDF veya görüntü dosyasını sürükleyin veya tıklayın": "Drag a PDF or image file here, or click",
+    "Dosya Seç": "Choose File",
+    "Tüm Desteklenen Dosyalar": "All Supported Files",
+    "Resimler": "Images",
+    "Tüm Dosyalar": "All Files",
+    "Dosyalarınızı kolayca yazıcıya gönderin": "Send your files to the printer with ease",
+    "YAZICI": "PRINTER",
+    "KOPYA SAYISI": "COPIES",
+    "KAĞIT BOYUTU": "PAPER SIZE",
+    "YÖN": "ORIENTATION",
+    "Dikey (Portrait)": "Portrait",
+    "Yatay (Landscape)": "Landscape",
+    "BASKI KALİTESİ (DPI)": "PRINT QUALITY (DPI)",
+    "75 DPI (Taslak)": "75 DPI (Draft)",
+    "300 DPI (Normal)": "300 DPI (Normal)",
+    "600 DPI (Yüksek)": "600 DPI (High)",
+    "2400 DPI (En Yüksek)": "2400 DPI (Highest)",
+    "Renkli Yazdır": "Print in Color",
+    "Çift Taraflı": "Double-Sided",
+    "Önce bir dosya seçin": "Choose a file first",
+    "Yazdırmak için bir dosya sürükleyin veya seçin.": "Drag or choose a file to print.",
+    "Sistemde tanımlı bir yazıcı yok.": "No printer is set up on this system.",
+    "Yazdırılıyor...": "Printing...",
+    "Yazdırma kuyruğuna eklendi": "Added to the print queue",
+    "Yazdırma başarısız": "Printing failed",
+    "Belgeyi tarayın ve anında yazdırın": "Scan a document and print it instantly",
+    "Ayarla": "Set up",
+    "KALİTE (DPI)": "QUALITY (DPI)",
+    "Renkli Kopyala": "Copy in Color",
+    "Kopyalamaya Başla": "Start Copying",
+    "Taranıyor...": "Scanning...",
+    "Kopyalama tamamlandı": "Copy complete",
+    "Kopyalama başarısız": "Copy failed",
+}
+EN_SCAN = {  # Paket 4: ScanPage, PageThumb, CropOverlay, PageEditDialog, ScanWorker
+    "Pillow kurulu değil.\nTerminalde: pip install Pillow": "Pillow is not installed.\nIn a terminal run: pip install Pillow",
+    "Tarayıcı bulunamadı.\nYazıcının açık ve aynı ağda olduğundan emin olun.": "Scanner not found.\nMake sure the printer is on and connected to the same network.",
+    "Tarama hatası:\n{detail}": "Scan error:\n{detail}",
+    "Tarayıcı yanıt vermedi (zaman aşımı).": "The scanner did not respond (timed out).",
+    "Sayfa {n}": "Page {n}",
+    "Sürükle: kesim alanı seç": "Drag to select a crop area",
+    "Sayfa Düzenle — Sayfa {n}": "Edit Page — Page {n}",
+    "ÖNİZLEME": "PREVIEW",
+    "DÖNDÜRME": "ROTATION",
+    "GÖRÜNTÜ AYARLARI": "IMAGE ADJUSTMENTS",
+    "↺ Sol": "↺ Left",
+    "↻ Sağ": "↻ Right",
+    "Sıfırla": "Reset",
+    "Parlaklık": "Brightness",
+    "Kontrast": "Contrast",
+    "Keskinlik": "Sharpness",
+    "Tüm Ayarları Sıfırla": "Reset All Adjustments",
+    "✂  Kırpma Modunu Aç": "✂  Enable Crop Mode",
+    "✂  Kırpma Modunu Kapat": "✂  Disable Crop Mode",
+    "İptal": "Cancel",
+    "⬡  Tüm Sayfalara Uygula": "⬡  Apply to All Pages",
+    "✔  Bu Sayfaya Uygula": "✔  Apply to This Page",
+    "Belge veya fotoğraflarınızı tarayın": "Scan your documents or photos",
+    "Taramak için aşağıdaki butona tıklayın": "Click the button below to scan",
+    "Önizleme burada görünecek": "Preview will appear here",
+    "ÇÖZÜNÜRLÜK": "RESOLUTION",
+    "RENK MODU": "COLOR MODE",
+    "SAYFA BOYUTU": "PAGE SIZE",
+    "GECİKME (sn)": "DELAY (s)",
+    "Renkli": "Color",
+    "Gri Tonlama": "Grayscale",
+    "Siyah Beyaz": "Black & White",
+    "Otomatik": "Auto",
+    "SAYFALAR": "PAGES",
+    "SAYFA SIRALAMA İŞLEMLERİ": "PAGE ORDER OPERATIONS",
+    "⇄  Birleştir (Çift taraflı)": "⇄  Interleave (Double-sided)",
+    "⇄↩  Ters Birleştir": "⇄↩  Reverse Interleave",
+    "↕₁  Tek Sayfaları Döndür": "↕₁  Rotate Odd Pages",
+    "↕₂  Çift Sayfaları Döndür": "↕₂  Rotate Even Pages",
+    "⇅  Sırayı Tersine Çevir": "⇅  Reverse Order",
+    "Uygulanacak sayfa işlemini seçin": "Choose the page operation to apply",
+    "Uygula": "Apply",
+    "✏  Seçili Sayfayı Düzenle": "✏  Edit Selected Page",
+    "⬡  Tüm Sayfaları Düzenle": "⬡  Edit All Pages",
+    "◎  Yeni Sayfa Tara": "◎  Scan New Page",
+    "➕  Sayfa Ekle": "➕  Add Page",
+    "↓  Tümünü Kaydet": "↓  Save All",
+    "⏳  {delay} saniye bekleniyor...": "⏳  Waiting {delay} seconds...",
+    "Taranıyor...": "Scanning...",
+    "Yeni sayfa taranıyor...": "Scanning new page...",
+    "✓Tarama tamamlandı": "✓Scan complete",
+    "Tarama tamamlandı": "Scan complete",
+    "✓{n} sayfa tarandı": "✓{n} pages scanned",
+    "{n} sayfa": "{n} pages",
+    "✓Çift taraflı birleştirme yapıldı": "✓Pages interleaved for double-sided scan",
+    "✓Ters çift taraflı birleştirme yapıldı": "✓Pages reverse-interleaved for double-sided scan",
+    "✓Tek sayfalar döndürüldü": "✓Odd pages rotated",
+    "✓Çift sayfalar döndürüldü": "✓Even pages rotated",
+    "✓Sayfa sırası tersine çevrildi": "✓Page order reversed",
+    "✓Tüm sayfalara uygulandı": "✓Applied to all pages",
+    "✓Sayfa güncellendi": "✓Page updated",
+    "Tarama başarısız": "Scan failed",
+    "Kaydet": "Save",
+    "✓Kaydedildi: {name}": "✓Saved: {name}",
+    "Kaydedildi": "Saved",
+}
+EN = {**EN_MAIN, **EN_PRINT_COPY, **EN_SCAN}
 
 
 def card(parent=None):
@@ -417,7 +714,7 @@ def _find_scanner():
     try:
         out = subprocess.check_output(["scanimage", "-L"], stderr=subprocess.DEVNULL, text=True)
         for line in out.splitlines():
-            if "epson" in line.lower() or "airscan" in line.lower() or "escl" in line.lower():
+            if PRINTER_VENDOR_KEYWORD in line.lower() or "airscan" in line.lower() or "escl" in line.lower():
                 # extract device name between backtick and single-quote
                 start = line.find("`")
                 end = line.find("'", start + 1)
@@ -449,17 +746,19 @@ class ScanWorker(QThread):
         try:
             from PIL import Image
         except ImportError:
-            self.error.emit("Pillow kurulu değil.\nTerminalde: pip install Pillow")
+            self.error.emit(_("Pillow kurulu değil.\nTerminalde: pip install Pillow"))
             return
 
         device = _find_scanner()
         if not device:
-            self.error.emit("Tarayıcı bulunamadı.\nYazıcının açık ve aynı ağda olduğundan emin olun.")
+            self.error.emit(_("Tarayıcı bulunamadı.\nYazıcının açık ve aynı ağda olduğundan emin olun."))
             return
 
         self.progress.emit(20)
 
-        mode_map = {"Renkli": "Color", "Gri Tonlama": "Gray", "Siyah Beyaz": "Lineart"}
+        # İçsel anahtarlar dil bağımsızdır; Türkçe adlar CopyPage'in eski çağrısı için korunur.
+        mode_map = {"color": "Color", "gray": "Gray", "lineart": "Lineart",
+                    "Renkli": "Color", "Gri Tonlama": "Gray", "Siyah Beyaz": "Lineart"}
         mode = mode_map.get(self.color_mode, "Color")
 
         tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
@@ -479,14 +778,14 @@ class ScanWorker(QThread):
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
             self.progress.emit(85)
             if proc.returncode != 0:
-                self.error.emit(f"Tarama hatası:\n{proc.stderr.strip() or proc.stdout.strip()}")
+                self.error.emit(_("Tarama hatası:\n{detail}", detail=proc.stderr.strip() or proc.stdout.strip()))
                 return
             img = Image.open(tmp.name).copy()
             os.unlink(tmp.name)
             self.progress.emit(100)
             self.finished.emit(img)
         except subprocess.TimeoutExpired:
-            self.error.emit("Tarayıcı yanıt vermedi (zaman aşımı).")
+            self.error.emit(_("Tarayıcı yanıt vermedi (zaman aşımı)."))
         except Exception as e:
             self.error.emit(str(e))
 
@@ -508,7 +807,7 @@ class PrintWorker(QThread):
 
     def run(self):
         if not CUPS_AVAILABLE:
-            self.finished.emit(False, "python-cups kurulu değil.")
+            self.finished.emit(False, _("python-cups kurulu değil."))
             return
         try:
             conn = cups.Connection()
@@ -529,6 +828,232 @@ class PrintWorker(QThread):
             self.finished.emit(False, str(e))
 
 
+class Button(QPushButton):
+    """Painted button: primary / secondary / outline / ghost / destructive."""
+
+    def __init__(self, text="", variant="primary", accent=None, parent=None):
+        super().__init__(text, parent)
+        self._variant = variant
+        self._accent = accent or ACCENT
+        self._hover_t = 0.0
+        self._press_t = 0.0
+        self.setMinimumHeight(36)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._hover_anim = _animation(self, DUR_HOVER, self._set_hover)
+        self._press_anim = _animation(self, DUR_PRESS, self._set_press)
+
+    # ── API ──
+    def setVariant(self, v):
+        self._variant = v
+        self.update()
+
+    def setAccent(self, hex_color):
+        self._accent = hex_color
+        self.update()
+
+    # ── helpers ──
+    def _set_hover(self, v):
+        self._hover_t = v
+        self.update()
+
+    def _set_press(self, v):
+        self._press_t = v
+        self.update()
+
+    def _run(self, anim, target, attr):
+        anim.stop()
+        start = getattr(self, attr)
+        anim.setStartValue(start)
+        anim.setEndValue(target)
+        anim.start()
+
+    def _btn_font(self):
+        f = QFont(self.font())
+        f.setPixelSize(13)
+        f.setWeight(QFont.Weight.DemiBold)
+        return f
+
+    def _colors(self):
+        v = self._variant
+        if not self.isEnabled():
+            c = QColor(BG_MUTED)
+            return c, c, QColor(FG_SUBTLE), None
+        if v == "primary":
+            return QColor(self._accent), QColor(shade(self._accent, 0.9)), QColor("#FFFFFF"), None
+        if v == "destructive":
+            return QColor(DESTRUCTIVE), QColor(shade(DESTRUCTIVE, 0.9)), QColor("#FFFFFF"), None
+        if v == "outline":
+            return QColor(BG_SURFACE), QColor(BG_MUTED), QColor(FG), QColor(LINE_STRONG)
+        if v == "ghost":
+            t = QColor(BG_MUTED)
+            t.setAlpha(0)
+            return t, QColor(BG_MUTED), QColor(FG), None
+        return QColor(BG_MUTED), QColor(LINE), QColor(FG), None  # secondary
+
+    def sizeHint(self):
+        fm = QFontMetrics(self._btn_font())
+        w = fm.horizontalAdvance(self.text()) + 32
+        if not self.icon().isNull():
+            w += self.iconSize().width() + (6 if self.text() else 0)
+        return QSize(max(w, 36), 36)
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
+
+    # ── events ──
+    def enterEvent(self, e):
+        self._run(self._hover_anim, 1.0, "_hover_t")
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self._run(self._hover_anim, 0.0, "_hover_t")
+        super().leaveEvent(e)
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self._run(self._press_anim, 1.0, "_press_t")
+        super().mousePressEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        self._run(self._press_anim, 0.0, "_press_t")
+        super().mouseReleaseEvent(e)
+
+    def focusInEvent(self, e):
+        super().focusInEvent(e)
+        self.update()
+
+    def focusOutEvent(self, e):
+        super().focusOutEvent(e)
+        self.update()
+
+    def paintEvent(self, event):
+        base, hover, fg, border = self._colors()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+
+        scale = 1.0 - 0.03 * self._press_t
+        c = QPointF(self.width() / 2, self.height() / 2)
+        p.translate(c)
+        p.scale(scale, scale)
+        p.translate(-c)
+
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        if self.hasFocus() and self.isEnabled() and self.focusPolicy() != Qt.FocusPolicy.NoFocus:
+            ring = QColor(self._accent)
+            ring.setAlpha(89)
+            p.setPen(QPen(ring, 3))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(rect.adjusted(-1, -1, 1, 1), RADIUS_MD + 1, RADIUS_MD + 1)
+
+        p.setBrush(_lerp_color(base, hover, self._hover_t))
+        if border is not None:
+            p.setPen(QPen(border, 1))
+        else:
+            p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(rect, RADIUS_MD, RADIUS_MD)
+
+        p.setPen(fg)
+        p.setFont(self._btn_font())
+        fm = p.fontMetrics()
+        tw = fm.horizontalAdvance(self.text())
+        icon = self.icon()
+        iw = self.iconSize().width() if not icon.isNull() else 0
+        gap = 6 if (iw and self.text()) else 0
+        x = (self.width() - (iw + gap + tw)) / 2
+        if iw:
+            ih = self.iconSize().height()
+            mode = QIcon.Mode.Normal if self.isEnabled() else QIcon.Mode.Disabled
+            pm = icon.pixmap(self.iconSize(), mode)
+            p.drawPixmap(int(x), int((self.height() - ih) / 2), pm)
+            x += iw + gap
+        p.drawText(QRectF(x, 0, tw + 2, self.height()),
+                   Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text())
+        p.end()
+
+
+class Switch(QCheckBox):
+    """36x20 pill switch with animated thumb."""
+
+    def __init__(self, text="", accent=None, parent=None):
+        super().__init__(text, parent)
+        self._accent = accent or ACCENT
+        self._t = 1.0 if self.isChecked() else 0.0
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedHeight(24)
+        self._anim = _animation(self, DUR_HOVER, self._set_t)
+        self.toggled.connect(self._animate)
+
+    def setAccent(self, hex_color):
+        self._accent = hex_color
+        self.update()
+
+    def _set_t(self, v):
+        self._t = v
+        self.update()
+
+    def _animate(self, checked):
+        self._anim.stop()
+        self._anim.setStartValue(self._t)
+        self._anim.setEndValue(1.0 if checked else 0.0)
+        self._anim.start()
+
+    def _text_font(self):
+        f = QFont(self.font())
+        f.setPixelSize(13)
+        return f
+
+    def sizeHint(self):
+        w = 36
+        if self.text():
+            w += 8 + QFontMetrics(self._text_font()).horizontalAdvance(self.text()) + 2
+        return QSize(w, 24)
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
+
+    def hitButton(self, pos):
+        return self.rect().contains(pos)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        y = (self.height() - 20) / 2
+        track = QRectF(0, y, 36, 20)
+        off = QColor(LINE_STRONG)
+        on = QColor(self._accent)
+        if not self.isEnabled():
+            off.setAlpha(120)
+            on.setAlpha(120)
+        if self.hasFocus():
+            ring = QColor(self._accent)
+            ring.setAlpha(89)
+            p.setPen(QPen(ring, 3))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(track.adjusted(-1, -1, 1, 1), 11, 11)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(_lerp_color(off, on, self._t))
+        p.drawRoundedRect(track, 10, 10)
+        tx = 2 + 16 * self._t
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawEllipse(QRectF(tx, y + 2, 16, 16))
+        if self.text():
+            p.setPen(QColor(FG) if self.isEnabled() else QColor(FG_SUBTLE))
+            p.setFont(self._text_font())
+            p.drawText(QRectF(44, 0, self.width() - 44, self.height()),
+                       Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text())
+        p.end()
+
+
+class RoundCheckBox(Switch):
+    """Legacy name for Switch."""
+
+    def __init__(self, text="", parent=None):
+        super().__init__(text, None, parent)
+
+
 class StyledComboBox(QComboBox):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -540,14 +1065,14 @@ class StyledComboBox(QComboBox):
         # otherwise the popup is sized with stale metrics and shows a scroll arrow.
         popup = self.view().parentWidget()
         if popup is not None and popup is not self._styled_popup:
-            popup.setStyleSheet(f"background: {BG_CARD}; border: 1px solid {BORDER}; padding: 0; margin: 0;")
+            popup.setStyleSheet(f"background: {BG_SURFACE}; border: 1px solid {LINE}; padding: 0; margin: 0;")
             self._styled_popup = popup
 
     def paintEvent(self, event):
         super().paintEvent(event)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        color = QColor("#666666") if self.isEnabled() else QColor("#AAAAAA")
+        color = QColor(FG_MUTED) if self.isEnabled() else QColor(FG_SUBTLE)
         pen = QPen(color, 2)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
@@ -573,6 +1098,77 @@ class StyledComboBox(QComboBox):
             popup.setFixedWidth(self.width())
 
 
+class _CounterButton(QPushButton):
+    """Square (no radius) accent button with 120ms hover/press colour transition."""
+
+    def __init__(self, text, color, parent=None):
+        super().__init__(text, parent)
+        self._color = color
+        self._t = 0.0
+        self._pressed_t = 0.0
+        self.setFixedSize(34, 36)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(120)
+        self._anim.setEasingCurve(ease_out())
+        self._anim.valueChanged.connect(self._on_anim)
+        self._target = 0.0
+
+    def _on_anim(self, v):
+        self._t = float(v)
+        self.update()
+
+    def _go(self, target):
+        self._anim.stop()
+        self._anim.setStartValue(self._t)
+        self._anim.setEndValue(target)
+        self._anim.start()
+
+    def enterEvent(self, e):
+        self._go(1.0)
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self._go(0.0)
+        super().leaveEvent(e)
+
+    def mousePressEvent(self, e):
+        self._pressed_t = 1.0
+        self.update()
+        super().mousePressEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        self._pressed_t = 0.0
+        self.update()
+        super().mouseReleaseEvent(e)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        r = QRectF(self.rect())
+        if self.isEnabled():
+            base = QColor(self._color)
+            hov = QColor(shade(self._color, 0.88))
+            bg = _lerp_color(base, hov, self._t)
+            if self._pressed_t:
+                bg = QColor(shade(self._color, 0.78))
+            fg = QColor("#FFFFFF")
+        else:
+            bg = QColor(BG_MUTED)
+            fg = QColor(FG_SUBTLE)
+        p.fillRect(r, bg)
+        p.setPen(QPen(QColor(LINE_STRONG), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(r.adjusted(0.5, 0.5, -0.5, -0.5))
+        f = QFont(self.font())
+        f.setPixelSize(16)
+        f.setWeight(QFont.Weight.Bold)
+        p.setFont(f)
+        p.setPen(fg)
+        p.drawText(r, Qt.AlignmentFlag.AlignCenter, self.text())
+        p.end()
+
+
 class CounterWidget(QWidget):
     valueChanged = pyqtSignal(int)
 
@@ -587,26 +1183,27 @@ class CounterWidget(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
 
-        self._btn_dec = QPushButton("−")
-        self._lbl = QLabel(str(self._value))
-        self._btn_inc = QPushButton("+")
+        self._btn_dec = _CounterButton("−", color)
+        self._btn_inc = _CounterButton("+", color)
 
-        for btn in (self._btn_dec, self._btn_inc):
-            btn.setFixedSize(34, 36)
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setStyleSheet(f"""
-                QPushButton {{ background: {color}; color: white; font-size: 16px;
-                    font-weight: bold; border: none; }}
-                QPushButton:hover {{ background: rgba(0,0,0,0.15); }}
-                QPushButton:disabled {{ background: #CCCCCC; color: #888888; }}
-            """)
+        # Square number field: no radius, no accent, thin LINE border.
+        self._frame = QFrame()
+        self._frame.setObjectName("counterField")
+        self._frame.setFixedHeight(36)
+        self._frame.setMinimumWidth(50)
+        self._frame.setStyleSheet(
+            f"QFrame#counterField {{ background: {BG_SURFACE}; border: 1px solid {LINE}; border-radius: 0px; }}"
+        )
+        fl = QHBoxLayout(self._frame)
+        fl.setContentsMargins(0, 0, 0, 0)
+        self._lbl = AnimatedNumber(self._value)
         self._lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._lbl.setMinimumWidth(50)
-        self._lbl.setStyleSheet("QLabel { background: white; border: 1px solid rgba(0,0,0,0.1); font-size: 14px; color: #1A1A1A; border-radius: 0px; }")
-        self._lbl.setFixedHeight(36)
+        self._lbl.setPixelSize(14)
+        self._lbl.setColor(FG)
+        fl.addWidget(self._lbl)
 
         lay.addWidget(self._btn_dec)
-        lay.addWidget(self._lbl, 1)
+        lay.addWidget(self._frame, 1)
         lay.addWidget(self._btn_inc)
 
         self._btn_dec.clicked.connect(self._decrement)
@@ -616,14 +1213,14 @@ class CounterWidget(QWidget):
     def _decrement(self):
         if self._value > self._min:
             self._value -= 1
-            self._lbl.setText(str(self._value))
+            self._lbl.setValue(self._value)
             self._update_buttons()
             self.valueChanged.emit(self._value)
 
     def _increment(self):
         if self._value < self._max:
             self._value += 1
-            self._lbl.setText(str(self._value))
+            self._lbl.setValue(self._value)
             self._update_buttons()
             self.valueChanged.emit(self._value)
 
@@ -636,106 +1233,172 @@ class CounterWidget(QWidget):
 
     def setValue(self, v):
         self._value = max(self._min, min(self._max, v))
-        self._lbl.setText(str(self._value))
+        self._lbl.setValue(self._value)
         self._update_buttons()
 
 
-class RoundCheckBox(QCheckBox):
-    def __init__(self, text="", parent=None):
-        super().__init__(text, parent)
-        self.setFixedHeight(24)
+class SidebarNav(QWidget):
+    """Side menu with a gliding hover/active indicator."""
+    currentChanged = pyqtSignal(int)
+
+    ROW_H = 44
+    PAD_Y = 8
+
+    def __init__(self, items, parent=None):
+        super().__init__(parent)
+        self._items = list(items)
+        self._current = 0
+        self._hover = -1
+        self._ind_y = float(self._row_y(0))
+        self.setFixedWidth(132)
+        self.setMinimumHeight(self.PAD_Y * 2 + self.ROW_H * len(self._items))
+        self.setMouseTracking(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(250)
+        self._anim.setEasingCurve(ease_out())
+        self._anim.valueChanged.connect(self._on_glide)
+
+    def _row_y(self, i):
+        return self.PAD_Y + i * self.ROW_H
+
+    def _on_glide(self, v):
+        self._ind_y = float(v)
+        self.update()
+
+    def _glide_to(self, i):
+        target = float(self._row_y(max(0, i)))
+        if abs(target - self._ind_y) < 0.5:
+            return
+        self._anim.stop()
+        self._anim.setStartValue(self._ind_y)
+        self._anim.setEndValue(target)
+        self._anim.start()
+
+    def _row_at(self, pos):
+        i = (int(pos.y()) - self.PAD_Y) // self.ROW_H
+        return i if 0 <= i < len(self._items) and pos.y() >= self.PAD_Y else -1
+
+    def current(self):
+        return self._current
+
+    def setCurrent(self, i):
+        if not (0 <= i < len(self._items)) or i == self._current:
+            return
+        self._current = i
+        if self._hover < 0:
+            self._glide_to(i)
+        self.update()
+
+    def mouseMoveEvent(self, e):
+        i = self._row_at(e.position())
+        if i != self._hover:
+            self._hover = i
+            self._glide_to(i if i >= 0 else self._current)
+            self.update()
+
+    def leaveEvent(self, e):
+        self._hover = -1
+        self._glide_to(self._current)
+        self.update()
+        super().leaveEvent(e)
+
+    def mousePressEvent(self, e):
+        i = self._row_at(e.position())
+        if i >= 0 and e.button() == Qt.MouseButton.LeftButton:
+            changed = i != self._current
+            self._current = i
+            self.update()
+            if changed:
+                self.currentChanged.emit(i)
 
     def paintEvent(self, event):
-        from PyQt6.QtGui import QPainter, QColor, QPen
-        from PyQt6.QtCore import Qt, QRect
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        # indicator area
-        r = QRect(0, (self.height() - 18) // 2, 18, 18)
-        if self.isChecked():
-            pen = QPen(QColor("#003087"), 2)
-            p.setPen(pen)
-            p.setBrush(Qt.GlobalColor.transparent)
-            p.drawEllipse(r.adjusted(1, 1, -1, -1))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#003087"))
-            inner = r.adjusted(5, 5, -5, -5)
-            p.drawEllipse(inner)
-        else:
-            pen = QPen(QColor(148, 163, 184, 100), 2)
-            p.setPen(pen)
-            p.setBrush(Qt.GlobalColor.transparent)
-            p.drawEllipse(r.adjusted(1, 1, -1, -1))
-        # text
-        p.setPen(QColor("#1A1A1A"))
-        from PyQt6.QtGui import QFont
-        f = self.font()
-        p.setFont(f)
-        text_rect = self.rect().adjusted(26, 0, 0, 0)
-        p.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text())
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        p.fillRect(self.rect(), QColor(BG_SURFACE))
+        p.fillRect(QRectF(self.width() - 1, 0, 1, self.height()), QColor(LINE))
+
+        # gliding indicator
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(BG_MUTED))
+        p.drawRoundedRect(QRectF(8, self._ind_y + 2, self.width() - 17, self.ROW_H - 4), RADIUS_MD, RADIUS_MD)
+
+        icon_font = QFont(self.font())
+        icon_font.setPixelSize(16)
+        label_font = QFont(self.font())
+        label_font.setPixelSize(13)
+        label_font.setWeight(QFont.Weight.Medium)
+
+        for i, (icon, label, accent) in enumerate(self._items):
+            y = self._row_y(i)
+            active = i == self._current
+            if active:
+                col = QColor(accent)
+            elif i == self._hover:
+                col = QColor(FG)
+            else:
+                col = QColor(FG_MUTED)
+            if active:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(col)
+                p.drawRoundedRect(QRectF(0, y + 12, 3, self.ROW_H - 24), 1.5, 1.5)
+            p.setPen(col)
+            p.setFont(icon_font)
+            p.drawText(QRectF(18, y, 22, self.ROW_H), Qt.AlignmentFlag.AlignCenter, icon)
+            p.setFont(label_font)
+            p.drawText(QRectF(46, y, self.width() - 52, self.ROW_H),
+                       Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, label)
         p.end()
 
 
-class NavButton(QPushButton):
-    """Large colored tile button matching Epson Smart Panel style."""
-    def __init__(self, icon: str, label: str, color: str, parent=None):
-        super().__init__(parent)
-        self.setObjectName("navBtn")
-        self._color = color
-        self._active = False
-        self.setFixedHeight(72)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setText(f"{icon}\n{label}")
-        self._apply_style()
-
-    def _apply_style(self):
-        if self._active:
-            self.setStyleSheet(f"""
-                QPushButton {{
-                    background: {self._color};
-                    color: white;
-                    font-weight: 700;
-                    font-size: 11px;
-                    border: none;
-                    border-radius: 12px;
-                    padding: 8px 4px;
-                    border-bottom: 4px solid rgba(0,0,0,0.25);
-                }}
-            """)
-        else:
-            self.setStyleSheet(f"""
-                QPushButton {{
-                    background: {self._color};
-                    color: rgba(255,255,255,0.75);
-                    font-weight: 600;
-                    font-size: 11px;
-                    border: none;
-                    border-radius: 12px;
-                    padding: 8px 4px;
-                }}
-                QPushButton:hover {{
-                    color: white;
-                    border-bottom: 3px solid rgba(0,0,0,0.2);
-                }}
-            """)
-
-    def setActive(self, active: bool):
-        self._active = active
-        self._apply_style()
-
-
 class StatusDot(QLabel):
+    """Status dot; pulses softly while online."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(10, 10)
+        self.setFixedSize(18, 18)
+        self._online = False
+        self._pulse = 0.0
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(2000)
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.setLoopCount(-1)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim.valueChanged.connect(self._on_pulse)
         self.setOnline(False)
 
+    def _on_pulse(self, v):
+        self._pulse = float(v)
+        self.update()
+
     def setOnline(self, online):
-        color = SUCCESS if online else DANGER
-        self.setStyleSheet(f"""
-            background: {color};
-            border-radius: 5px;
-        """)
+        self._online = bool(online)
+        if self._online:
+            if self._anim.state() != QVariantAnimation.State.Running:
+                self._anim.start()
+        else:
+            self._anim.stop()
+            self._pulse = 0.0
+        self.update()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        color = QColor(SUCCESS if self._online else DANGER)
+        c = QPointF(self.width() / 2, self.height() / 2)
+        if self._online:
+            ring = QColor(color)
+            ring.setAlphaF(0.45 * (1.0 - self._pulse))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(ring)
+            r = 5 + 4 * self._pulse
+            p.drawEllipse(c, r, r)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(color)
+        p.drawEllipse(c, 5, 5)
+        p.end()
 
 
 class DropZone(QLabel):
@@ -748,33 +1411,78 @@ class DropZone(QLabel):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setMinimumHeight(80)
+        self._file_mode = False
+        self._t = 0.0
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(150)
+        self._anim.setEasingCurve(ease_out())
+        self._anim.valueChanged.connect(self._on_anim)
         self._set_idle()
-        self.setStyleSheet(f"""
-            QLabel {{
-                background: {BG_CARD};
-                border: 2px dashed {EPSON_BLUE};
-                border-radius: 12px;
-                color: {TEXT_SECONDARY};
-                font-size: 12px;
-                padding: 12px;
-            }}
-            QLabel:hover {{
-                border-color: {ACCENT};
-                background: {BG_HOVER};
-            }}
-        """)
+
+    def _on_anim(self, v):
+        self._t = float(v)
+        self.update()
+
+    def _go(self, target):
+        self._anim.stop()
+        self._anim.setStartValue(self._t)
+        self._anim.setEndValue(target)
+        self._anim.start()
+
+    def _apply_text_style(self, color, size=12):
+        self.setStyleSheet(
+            f"QLabel {{ background: transparent; border: none; color: {color};"
+            f" font-size: {size}px; padding: 12px; }}"
+        )
 
     def _set_idle(self):
-        self.setText("○\n\nPDF veya görüntü dosyasını sürükleyin veya tıklayın")
+        self._file_mode = False
+        self._apply_text_style(FG_MUTED)
+        self.setText("○\n\n" + _("PDF veya görüntü dosyasını sürükleyin veya tıklayın"))
+        self.update()
+
+    def enterEvent(self, e):
+        self._go(1.0)
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self._go(0.0)
+        super().leaveEvent(e)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        if self._file_mode:
+            p.setBrush(QColor(BG_SURFACE))
+            p.setPen(QPen(QColor(SUCCESS), 1.5))
+        else:
+            accent = QColor(ACCENT)
+            fill = QColor(BG_SURFACE)
+            soft = QColor(accent)
+            soft.setAlphaF(0.06)
+            # tint over surface
+            fill = _lerp_color(fill, QColor(
+                round(255 + (accent.red() - 255) * 0.06),
+                round(255 + (accent.green() - 255) * 0.06),
+                round(255 + (accent.blue() - 255) * 0.06)), self._t)
+            pen = QPen(_lerp_color(QColor(LINE_STRONG), accent, self._t), 1.5)
+            pen.setStyle(Qt.PenStyle.CustomDashLine)
+            pen.setDashPattern([4, 4])
+            p.setBrush(fill)
+            p.setPen(pen)
+        p.drawRoundedRect(rect, RADIUS_LG, RADIUS_LG)
+        p.end()
+        super().paintEvent(event)
 
     def mousePressEvent(self, event):
         app = QApplication.instance()
         _ss = app.styleSheet()
         app.setStyleSheet("")
-        dlg = QFileDialog(self, "Dosya Seç", os.path.expanduser("~"))
+        dlg = QFileDialog(self, _("Dosya Seç"), os.path.expanduser("~"))
         dlg.setNameFilter(
-            "Tüm Desteklenen Dosyalar (*.pdf *.png *.jpg *.jpeg *.txt *.odt *.docx);;"
-            "PDF (*.pdf);;Resimler (*.png *.jpg *.jpeg);;Tüm Dosyalar (*)"
+            _("Tüm Desteklenen Dosyalar") + " (*.pdf *.png *.jpg *.jpeg *.txt *.odt *.docx);;"
+            "PDF (*.pdf);;" + _("Resimler") + " (*.png *.jpg *.jpeg);;" + _("Tüm Dosyalar") + " (*)"
         )
         result = dlg.exec()
         app.setStyleSheet(_ss)
@@ -785,32 +1493,10 @@ class DropZone(QLabel):
     def dragEnterEvent(self, event):
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
-            self.setStyleSheet(f"""
-                QLabel {{
-                    background: {BG_HOVER};
-                    border: 2px dashed {ACCENT};
-                    border-radius: 12px;
-                    color: {TEXT_PRIMARY};
-                    font-size: 12px;
-                    padding: 12px;
-                }}
-            """)
+            self._go(1.0)
 
     def dragLeaveEvent(self, event):
-        self.setStyleSheet(f"""
-            QLabel {{
-                background: {BG_CARD};
-                border: 2px dashed {EPSON_BLUE};
-                border-radius: 12px;
-                color: {TEXT_SECONDARY};
-                font-size: 12px;
-                padding: 12px;
-            }}
-            QLabel:hover {{
-                border-color: {ACCENT};
-                background: {BG_HOVER};
-            }}
-        """)
+        self._go(1.0 if self.underMouse() else 0.0)
 
     def dropEvent(self, event):
         urls = event.mimeData().urls()
@@ -820,17 +1506,10 @@ class DropZone(QLabel):
         self.dragLeaveEvent(event)
 
     def show_file(self, name):
+        self._file_mode = True
+        self._apply_text_style(SUCCESS, 11)
         self.setText(f"▪\n\n{name}")
-        self.setStyleSheet(f"""
-            QLabel {{
-                background: {BG_CARD};
-                border: 2px solid {SUCCESS};
-                border-radius: 12px;
-                color: {SUCCESS};
-                font-size: 11px;
-                padding: 12px;
-            }}
-        """)
+        self.update()
 
 
 class PrintPage(QWidget):
@@ -859,20 +1538,20 @@ class PrintPage(QWidget):
         title_row = QHBoxLayout()
         title_row.setSpacing(8)
         title_row.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        title = QLabel("Yazdır")
+        title = QLabel(_("Yazdır"))
         title.setObjectName("title")
         title_row.addWidget(title)
         badge = QLabel("PRINT")
         badge.setStyleSheet(f"""
-            background: {TILE_PRINT}; color: white; font-size: 9px;
-            font-weight: 700; border-radius: 4px; padding: 2px 7px;
-            letter-spacing: 1px;
+            background: {tint(TILE_PRINT, 0.12)}; color: {TILE_PRINT}; font-size: 11px;
+            font-weight: 600; border-radius: 999px; padding: 2px 10px;
+            border: none;
         """)
         title_row.addWidget(badge)
         title_row.addStretch()
         layout.addLayout(title_row)
 
-        sub = QLabel("Dosyalarınızı kolayca yazıcıya gönderin")
+        sub = QLabel(_("Dosyalarınızı kolayca yazıcıya gönderin"))
         sub.setObjectName("subtitle")
         layout.addWidget(sub)
 
@@ -884,10 +1563,9 @@ class PrintPage(QWidget):
         # Settings in two columns
         settings_card = card()
         settings_card.setStyleSheet(f"""
-            QFrame {{ background: {BG_CARD}; border-radius: 10px;
-                     border: 1px solid {BORDER};
-                     border-left: 3px solid {TILE_PRINT}; }}
-            QLabel#sectionLabel {{ border-radius: 0px; }}
+            QFrame#card {{ background: {BG_SURFACE}; border: 1px solid {LINE};
+                          border-radius: {RADIUS_LG}px; }}
+            QLabel#sectionLabel {{ border-radius: 0px; border: none; background: transparent; }}
         """)
         sg = QVBoxLayout(settings_card)
         sg.setContentsMargins(14, 10, 14, 10)
@@ -898,7 +1576,7 @@ class PrintPage(QWidget):
         row1.setSpacing(10)
 
         col_printer = QVBoxLayout()
-        lbl = QLabel("YAZICI"); lbl.setObjectName("sectionLabel")
+        lbl = QLabel(_("YAZICI")); lbl.setObjectName("sectionLabel")
         self.printer_combo = StyledComboBox()
         self.printer_combo.view().setFrameShape(QFrame.Shape.NoFrame)
         col_printer.addWidget(lbl)
@@ -906,7 +1584,7 @@ class PrintPage(QWidget):
         row1.addLayout(col_printer, 2)
 
         col_copies = QVBoxLayout()
-        lbl2 = QLabel("KOPYA SAYISI"); lbl2.setObjectName("sectionLabel")
+        lbl2 = QLabel(_("KOPYA SAYISI")); lbl2.setObjectName("sectionLabel")
         self.copies_spin = CounterWidget(minimum=1, maximum=99, color=TILE_PRINT)
         col_copies.addWidget(lbl2)
         col_copies.addWidget(self.copies_spin)
@@ -918,7 +1596,7 @@ class PrintPage(QWidget):
         row2.setSpacing(10)
 
         col_paper = QVBoxLayout()
-        lbl3 = QLabel("KAĞIT BOYUTU"); lbl3.setObjectName("sectionLabel")
+        lbl3 = QLabel(_("KAĞIT BOYUTU")); lbl3.setObjectName("sectionLabel")
         self.paper_combo = StyledComboBox()
         self.paper_combo.view().setFrameShape(QFrame.Shape.NoFrame)
         self.paper_combo.addItems(["A4", "A5", "A3", "Letter", "Legal"])
@@ -927,10 +1605,10 @@ class PrintPage(QWidget):
         row2.addLayout(col_paper, 1)
 
         col_orient = QVBoxLayout()
-        lbl4 = QLabel("YÖN"); lbl4.setObjectName("sectionLabel")
+        lbl4 = QLabel(_("YÖN")); lbl4.setObjectName("sectionLabel")
         self.orient_combo = StyledComboBox()
         self.orient_combo.view().setFrameShape(QFrame.Shape.NoFrame)
-        self.orient_combo.addItems(["Dikey (Portrait)", "Yatay (Landscape)"])
+        self.orient_combo.addItems([_("Dikey (Portrait)"), _("Yatay (Landscape)")])
         col_orient.addWidget(lbl4)
         col_orient.addWidget(self.orient_combo)
         row2.addLayout(col_orient, 1)
@@ -942,10 +1620,10 @@ class PrintPage(QWidget):
         row3.setSpacing(10)
 
         col_quality = QVBoxLayout()
-        lbl5 = QLabel("BASKI KALİTESİ (DPI)"); lbl5.setObjectName("sectionLabel")
+        lbl5 = QLabel(_("BASKI KALİTESİ (DPI)")); lbl5.setObjectName("sectionLabel")
         self.quality_combo = StyledComboBox()
         self.quality_combo.view().setFrameShape(QFrame.Shape.NoFrame)
-        self.quality_combo.addItems(["75 DPI (Taslak)", "150 DPI", "300 DPI (Normal)", "600 DPI (Yüksek)", "1200 DPI", "2400 DPI (En Yüksek)"])
+        self.quality_combo.addItems([_("75 DPI (Taslak)"), "150 DPI", _("300 DPI (Normal)"), _("600 DPI (Yüksek)"), "1200 DPI", _("2400 DPI (En Yüksek)")])
         self.quality_combo.setCurrentIndex(2)
         col_quality.addWidget(lbl5)
         col_quality.addWidget(self.quality_combo)
@@ -953,9 +1631,9 @@ class PrintPage(QWidget):
 
         col_checks = QVBoxLayout()
         col_checks.addSpacing(14)
-        self.color_check = RoundCheckBox("Renkli Yazdır")
+        self.color_check = Switch(_("Renkli Yazdır"), accent=TILE_PRINT)
         self.color_check.setChecked(True)
-        self.duplex_check = RoundCheckBox("Çift Taraflı")
+        self.duplex_check = Switch(_("Çift Taraflı"), accent=TILE_PRINT)
         col_checks.addWidget(self.color_check)
         col_checks.addWidget(self.duplex_check)
         row3.addLayout(col_checks, 1)
@@ -968,7 +1646,7 @@ class PrintPage(QWidget):
         layout.addWidget(self.progress)
 
         self.status_label = QLabel("")
-        self.status_label.setStyleSheet(f"color: {TEXT_SECONDARY};")
+        self.status_label.setStyleSheet(f"color: {FG_MUTED};")
         layout.addWidget(self.status_label)
 
         layout.addStretch()
@@ -977,21 +1655,16 @@ class PrintPage(QWidget):
 
         # Print button + copies at bottom, fixed outside scroll
         bottom = QWidget()
-        bottom.setStyleSheet(f"background: {BG_DARK};")
+        bottom.setObjectName("bottomBar")
+        bottom.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        bottom.setStyleSheet(f"QWidget#bottomBar {{ background: {BG_APP}; border-top: 1px solid {LINE}; }}")
         bl = QHBoxLayout(bottom)
-        bl.setContentsMargins(16, 6, 16, 10)
+        bl.setContentsMargins(16, 8, 16, 12)
         bl.setSpacing(10)
 
-        self.print_btn = QPushButton("▷  Yazdır")
-        self.print_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.print_btn = Button("▷  " + _("Yazdır"), "primary", accent=TILE_PRINT)
         self.print_btn.clicked.connect(self._print)
-        self.print_btn.setMinimumHeight(36)
-        self.print_btn.setStyleSheet(f"""
-            QPushButton {{ background: {TILE_PRINT}; color: white; border: none;
-                border-radius: 8px; padding: 10px 28px; font-size: 13px; font-weight: 700; }}
-            QPushButton:hover {{ background: #8E44AD; }}
-            QPushButton:disabled {{ background: #CCCCCC; color: #888888; }}
-        """)
+        self.print_btn.setMinimumHeight(40)
         bl.addWidget(self.print_btn, 1)
 
         outer.addWidget(bottom)
@@ -999,7 +1672,7 @@ class PrintPage(QWidget):
     def _load_printers(self):
         self.printer_combo.clear()
         if not CUPS_AVAILABLE:
-            self.printer_combo.addItem("CUPS bulunamadı")
+            self.printer_combo.addItem(_("CUPS bulunamadı"))
             return
         try:
             conn = cups.Connection()
@@ -1008,7 +1681,7 @@ class PrintPage(QWidget):
             for p in self.printers:
                 self.printer_combo.addItem(p)
         except Exception as e:
-            self.printer_combo.addItem(f"Hata: {e}")
+            self.printer_combo.addItem(_("Hata: {err}", err=e))
 
     def _on_file_selected(self, path):
         self.filepath = path
@@ -1019,10 +1692,10 @@ class PrintPage(QWidget):
         app = QApplication.instance()
         _ss = app.styleSheet()
         app.setStyleSheet("")
-        dlg = QFileDialog(self, "Dosya Seç", os.path.expanduser("~"))
+        dlg = QFileDialog(self, _("Dosya Seç"), os.path.expanduser("~"))
         dlg.setNameFilter(
-            "Tüm Desteklenen Dosyalar (*.pdf *.png *.jpg *.jpeg *.txt *.odt *.docx);;"
-            "PDF (*.pdf);;Resimler (*.png *.jpg *.jpeg);;Tüm Dosyalar (*)"
+            _("Tüm Desteklenen Dosyalar") + " (*.pdf *.png *.jpg *.jpeg *.txt *.odt *.docx);;"
+            "PDF (*.pdf);;" + _("Resimler") + " (*.png *.jpg *.jpeg);;" + _("Tüm Dosyalar") + " (*)"
         )
         result = dlg.exec()
         app.setStyleSheet(_ss)
@@ -1032,12 +1705,12 @@ class PrintPage(QWidget):
 
     def _print(self):
         if not self.filepath:
-            self.status_label.setText("⚠  Önce bir dosya seçin")
-            self.status_label.setStyleSheet(f"color: {DANGER};")
+            show_toast(self, _("Önce bir dosya seçin"), kind="warning",
+                       description=_("Yazdırmak için bir dosya sürükleyin veya seçin."))
             return
         if not self.printers:
-            self.status_label.setText("⚠  Yazıcı bulunamadı")
-            self.status_label.setStyleSheet(f"color: {DANGER};")
+            show_toast(self, _("Yazıcı bulunamadı"), kind="warning",
+                       description=_("Sistemde tanımlı bir yazıcı yok."))
             return
 
         printer = self.printer_combo.currentText()
@@ -1052,8 +1725,8 @@ class PrintPage(QWidget):
         self.print_btn.setEnabled(False)
         self.progress.setVisible(True)
         self.progress.setRange(0, 0)
-        self.status_label.setText("Yazdırılıyor...")
-        self.status_label.setStyleSheet(f"color: {TEXT_SECONDARY};")
+        self.status_label.setText(_("Yazdırılıyor..."))
+        self.status_label.setStyleSheet(f"color: {FG_MUTED};")
 
         self.worker = PrintWorker(self.filepath, printer, copies, color,
                                   paper=paper, landscape=landscape,
@@ -1065,11 +1738,11 @@ class PrintPage(QWidget):
         self.progress.setVisible(False)
         self.print_btn.setEnabled(True)
         if success:
-            self.status_label.setText("✓Yazdırma kuyruğuna eklendi")
-            self.status_label.setStyleSheet(f"color: {SUCCESS};")
+            self.status_label.setText("")
+            show_toast(self, _("Yazdırma kuyruğuna eklendi"), kind="success")
         else:
-            self.status_label.setText(f"✗Hata: {err}")
-            self.status_label.setStyleSheet(f"color: {DANGER};")
+            self.status_label.setText("")
+            show_toast(self, _("Yazdırma başarısız"), kind="error", description=str(err))
 
 
 class PageThumb(QWidget):
@@ -1080,18 +1753,12 @@ class PageThumb(QWidget):
     def __init__(self, pil_img, index, parent=None):
         super().__init__(parent)
         self.index = index
+        self._selected = False
+        self.setObjectName("pageThumb")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setMinimumWidth(80)
         self.setFixedWidth(100)
-        self.setStyleSheet(f"""
-            QWidget {{
-                background: {BG_CARD};
-                border: 1px solid {BORDER};
-                border-radius: 10px;
-            }}
-            QWidget:hover {{
-                border: 1px solid rgba(6,182,212,0.4);
-            }}
-        """)
+        self._apply_style()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(4)
@@ -1107,19 +1774,19 @@ class PageThumb(QWidget):
         pix = pix.scaled(80, 100, Qt.AspectRatioMode.KeepAspectRatio,
                          Qt.TransformationMode.SmoothTransformation)
         thumb_lbl.setPixmap(pix)
-        thumb_lbl.setStyleSheet(f"background: rgba(255,255,255,0.04); border-radius:6px; padding:3px; border:none;")
+        thumb_lbl.setStyleSheet(f"background: {BG_MUTED}; border-radius:{RADIUS_SM}px; padding:3px; border:none;")
         thumb_lbl.setMinimumHeight(110)
         layout.addWidget(thumb_lbl)
 
         # Page number badge
-        num_lbl = QLabel(f"Sayfa {index + 1}")
+        num_lbl = QLabel(_("Sayfa {n}", n=index + 1))
         num_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         num_lbl.setStyleSheet(f"""
-            background: #10B981;
-            color: white;
-            font-size: 9px;
+            background: {BG_MUTED};
+            color: {FG};
+            font-size: 10px;
             font-weight: 600;
-            border-radius: 4px;
+            border-radius: {RADIUS_SM}px;
             padding: 1px 4px;
             border: none;
         """)
@@ -1130,57 +1797,47 @@ class PageThumb(QWidget):
         btn_row.setSpacing(4)
         btn_row.setContentsMargins(0, 0, 0, 0)
 
-        _btn_base = f"""
-            QPushButton {{
-                background: rgba(255,255,255,0.08);
-                border: none;
-                border-radius: 5px;
-                color: {TEXT_PRIMARY};
-                font-size: 11px;
-                font-weight: bold;
-            }}
-            QPushButton:hover {{
-                background: {ACCENT};
-                color: #ffffff;
-            }}
-        """
-        _del_btn_style = f"""
-            QPushButton {{
-                background: rgba(252,129,129,0.15);
-                border: none;
-                border-radius: 5px;
-                color: {DANGER};
-                font-size: 11px;
-                font-weight: bold;
-            }}
-            QPushButton:hover {{
-                background: {DANGER};
-                color: #ffffff;
-            }}
-        """
-
-        left_btn = QPushButton("◀")
-        left_btn.setFixedSize(22, 20)
-        left_btn.setStyleSheet(_btn_base)
-        left_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        left_btn = Button("◀", variant="ghost", accent=TILE_SCAN)
+        left_btn.setFixedSize(26, 24)
         left_btn.clicked.connect(lambda: self.move_requested.emit(self.index, -1))
 
-        del_btn = QPushButton("✕")
-        del_btn.setFixedSize(22, 20)
-        del_btn.setStyleSheet(_del_btn_style)
-        del_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        del_btn = Button("✕", variant="destructive", accent=TILE_SCAN)
+        del_btn.setFixedSize(26, 24)
         del_btn.clicked.connect(lambda: self.remove_requested.emit(self.index))
 
-        right_btn = QPushButton("▶")
-        right_btn.setFixedSize(22, 20)
-        right_btn.setStyleSheet(_btn_base)
-        right_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        right_btn = Button("▶", variant="ghost", accent=TILE_SCAN)
+        right_btn.setFixedSize(26, 24)
         right_btn.clicked.connect(lambda: self.move_requested.emit(self.index, +1))
 
         btn_row.addWidget(left_btn)
         btn_row.addWidget(del_btn)
         btn_row.addWidget(right_btn)
         layout.addLayout(btn_row)
+
+    def setSelected(self, sel):
+        if self._selected != sel:
+            self._selected = sel
+            self._apply_style()
+
+    def _apply_style(self):
+        if self._selected:
+            border = f"2px solid {TILE_SCAN}"
+            hover = border
+            bg = tint(TILE_SCAN, 0.08)
+        else:
+            border = f"1px solid {LINE}"
+            hover = f"1px solid {LINE_STRONG}"
+            bg = BG_SURFACE
+        self.setStyleSheet(f"""
+            QWidget#pageThumb {{
+                background: {bg};
+                border: {border};
+                border-radius: {RADIUS_MD}px;
+            }}
+            QWidget#pageThumb:hover {{
+                border: {hover};
+            }}
+        """)
 
 
 class CropOverlay(QLabel):
@@ -1237,37 +1894,34 @@ class CropOverlay(QLabel):
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
             if self._rect and not self._rect.isEmpty():
-                # Dark overlay outside crop area
-                outer = self.rect()
-                painter.fillRect(outer, QColor(0, 0, 0, 110))
-                # Clear the crop area
-                painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
-                painter.fillRect(self._rect, QColor(0, 0, 0, 255))
-                painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
-                # Dashed crop border in ACCENT color
-                pen = QPen(QColor(ACCENT), 2, Qt.PenStyle.DashLine)
-                pen.setDashPattern([6, 3])
-                painter.setPen(pen)
+                from PyQt6.QtGui import QPainterPath
+                from PyQt6.QtCore import QRectF
+                accent = QColor(TILE_SCAN)
+                # 45% black dim outside the crop area
+                outer = QPainterPath()
+                outer.addRect(QRectF(self.rect()))
+                inner = QPainterPath()
+                inner.addRect(QRectF(self._rect))
+                painter.fillPath(outer.subtracted(inner), QColor(0, 0, 0, 115))
+                # Crop frame: 2px accent
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(QPen(accent, 2))
                 painter.drawRect(self._rect)
-                # Corner handles
-                handle_pen = QPen(QColor(ACCENT), 3, Qt.PenStyle.SolidLine)
-                painter.setPen(handle_pen)
-                h = 10
-                for cx, cy in [(self._rect.left(), self._rect.top()),
-                               (self._rect.right(), self._rect.top()),
-                               (self._rect.left(), self._rect.bottom()),
-                               (self._rect.right(), self._rect.bottom())]:
-                    painter.drawLine(cx, cy, cx + (h if cx == self._rect.left() else -h), cy)
-                    painter.drawLine(cx, cy, cx, cy + (h if cy == self._rect.top() else -h))
+                # Corner handles: white fill + accent border
+                painter.setBrush(QColor("#FFFFFF"))
+                hs = 5
+                r = self._rect
+                for cx, cy in [(r.left(), r.top()), (r.right(), r.top()),
+                               (r.left(), r.bottom()), (r.right(), r.bottom())]:
+                    painter.drawEllipse(QRectF(cx - hs, cy - hs, hs * 2, hs * 2))
             else:
                 # Subtle overlay + hint label when no rect drawn yet
                 painter.fillRect(self.rect(), QColor(0, 0, 0, 40))
-                hint_text = "Sürükle: kesim alanı seç"
-                painter.setPen(QColor(ACCENT))
+                hint_text = _("Sürükle: kesim alanı seç")
+                painter.setPen(QColor(FG_MUTED))
                 f = QFont()
                 f.setPointSize(11)
                 painter.setFont(f)
-                painter.setOpacity(0.65)
                 painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, hint_text)
 
             painter.end()
@@ -1279,10 +1933,10 @@ class CropOverlay(QLabel):
 class PageEditDialog(QDialog):
     def __init__(self, pil_img, page_index, total_pages, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(f"Sayfa Düzenle — Sayfa {page_index + 1}")
+        self.setWindowTitle(_("Sayfa Düzenle — Sayfa {n}", n=page_index + 1))
         self.setMinimumSize(780, 520)
         self.resize(880, 580)
-        self.setStyleSheet(f"background:{BG_DARK}; color:{TEXT_PRIMARY};")
+        self.setStyleSheet(f"QDialog {{ background:{BG_SURFACE}; color:{FG}; }} QLabel#sectionLabel {{ border-radius:0px; border:none; background:transparent; }}")
 
         self._orig = pil_img.copy()
         self._working = pil_img.copy()
@@ -1306,22 +1960,22 @@ class PageEditDialog(QDialog):
 
         # ── LEFT: preview ──────────────────────────────────────────────
         left = QWidget()
-        left.setStyleSheet(f"background:{BG_CARD};")
+        left.setStyleSheet(f"background:{BG_SURFACE};")
         ll = QVBoxLayout(left)
         ll.setContentsMargins(12, 12, 12, 10)
         ll.setSpacing(8)
 
-        preview_title = QLabel("ÖNİZLEME")
+        preview_title = QLabel(_("ÖNİZLEME"))
         preview_title.setObjectName("sectionLabel")
         ll.addWidget(preview_title)
 
         preview_card = QFrame()
         preview_card.setObjectName("previewCard")
         preview_card.setStyleSheet(f"""
-            QFrame {{
-                background: {BG_DARK};
-                border-radius: 10px;
-                border: 1px solid rgba(16,185,129,0.25);
+            QFrame#previewCard {{
+                background: {BG_MUTED};
+                border-radius: {RADIUS_LG}px;
+                border: 1px solid {LINE};
             }}
         """)
         preview_card_layout = QVBoxLayout(preview_card)
@@ -1330,7 +1984,7 @@ class PageEditDialog(QDialog):
         self.crop_overlay = CropOverlay()
         self.crop_overlay.setMinimumSize(400, 400)
         self.crop_overlay.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.crop_overlay.setStyleSheet(f"background: transparent; border-radius:8px; border:none;")
+        self.crop_overlay.setStyleSheet("background: transparent; border:none;")
         self.crop_overlay.crop_changed.connect(self._on_crop_drawn)
         preview_card_layout.addWidget(self.crop_overlay)
         ll.addWidget(preview_card, 1)
@@ -1343,10 +1997,10 @@ class PageEditDialog(QDialog):
         right_scroll.setFrameShape(QFrame.Shape.NoFrame)
         right_scroll.setMinimumWidth(320)
         right_scroll.setMaximumWidth(420)
-        right_scroll.setStyleSheet(f"background:{BG_DARK};")
+        right_scroll.setStyleSheet(f"background:{BG_APP};")
 
         right = QWidget()
-        right.setStyleSheet(f"background:{BG_DARK};")
+        right.setStyleSheet(f"background:{BG_APP};")
         rl = QVBoxLayout(right)
         rl.setContentsMargins(10, 10, 10, 10)
         rl.setSpacing(8)
@@ -1357,7 +2011,7 @@ class PageEditDialog(QDialog):
         rc.setContentsMargins(16, 14, 16, 14)
         rc.setSpacing(10)
 
-        rot_lbl = QLabel("DÖNDÜRME")
+        rot_lbl = QLabel(_("DÖNDÜRME"))
         rot_lbl.setObjectName("sectionLabel")
         rc.addWidget(rot_lbl)
 
@@ -1372,24 +2026,22 @@ class PageEditDialog(QDialog):
         self.rot_spin.setMinimumSize(52, 32)
         self.rot_spin.setStyleSheet(f"""
             QDoubleSpinBox {{
-                background:rgba(255,255,255,0.07);
-                border:1px solid rgba(255,255,255,0.15);
-                border-radius:8px; padding:6px 10px;
-                color:{TEXT_PRIMARY}; font-size:14px; font-weight:600;
+                background:{BG_SURFACE};
+                border:1px solid {LINE_STRONG};
+                border-radius:{RADIUS_MD}px; padding:6px 10px;
+                color:{FG}; font-size:14px; font-weight:600;
             }}
             QDoubleSpinBox:focus {{
-                border:2px solid {ACCENT};
+                border:1px solid {TILE_SCAN};
             }}
         """)
         self.rot_spin.valueChanged.connect(self._on_rot_spin)
 
         rot_quick_row = QHBoxLayout()
         rot_quick_row.setSpacing(6)
-        for label, delta in [("↺ Sol", -90), ("↻ Sağ", 90), ("180°", 180)]:
-            b = QPushButton(label)
-            b.setObjectName("secondaryBtn")
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setMinimumHeight(26)
+        for label, delta in [(_("↺ Sol"), -90), (_("↻ Sağ"), 90), ("180°", 180)]:
+            b = Button(label, variant="outline", accent=TILE_SCAN)
+            b.setMinimumHeight(32)
             b.clicked.connect(lambda _, d=delta: self._rotate_by(d))
             rot_quick_row.addWidget(b)
 
@@ -1397,10 +2049,8 @@ class PageEditDialog(QDialog):
         rot_input_row.addLayout(rot_quick_row, 2)
         rc.addLayout(rot_input_row)
 
-        reset_rot = QPushButton("Sıfırla")
-        reset_rot.setObjectName("secondaryBtn")
-        reset_rot.setCursor(Qt.CursorShape.PointingHandCursor)
-        reset_rot.setFixedHeight(28)
+        reset_rot = Button(_("Sıfırla"), variant="ghost", accent=TILE_SCAN)
+        reset_rot.setFixedHeight(32)
         reset_rot.clicked.connect(lambda: self.rot_spin.setValue(0))
         rc.addWidget(reset_rot)
         rl.addWidget(rot_card)
@@ -1411,18 +2061,16 @@ class PageEditDialog(QDialog):
         ac.setContentsMargins(16, 14, 16, 14)
         ac.setSpacing(8)
 
-        adj_lbl = QLabel("GÖRÜNTÜ AYARLARI")
+        adj_lbl = QLabel(_("GÖRÜNTÜ AYARLARI"))
         adj_lbl.setObjectName("sectionLabel")
         ac.addWidget(adj_lbl)
 
-        self.brightness_sl, self.brightness_val_lbl = self._slider_row("Parlaklık", ac)
-        self.contrast_sl, self.contrast_val_lbl   = self._slider_row("Kontrast",   ac)
-        self.sharp_sl,     self.sharp_val_lbl     = self._slider_row("Keskinlik",  ac)
+        self.brightness_sl, self.brightness_val_lbl = self._slider_row(_("Parlaklık"), ac)
+        self.contrast_sl, self.contrast_val_lbl   = self._slider_row(_("Kontrast"),   ac)
+        self.sharp_sl,     self.sharp_val_lbl     = self._slider_row(_("Keskinlik"),  ac)
 
-        reset_adj = QPushButton("Tüm Ayarları Sıfırla")
-        reset_adj.setObjectName("secondaryBtn")
-        reset_adj.setCursor(Qt.CursorShape.PointingHandCursor)
-        reset_adj.setFixedHeight(30)
+        reset_adj = Button(_("Tüm Ayarları Sıfırla"), variant="ghost", accent=TILE_SCAN)
+        reset_adj.setFixedHeight(32)
         reset_adj.clicked.connect(self._reset_all)
         ac.addWidget(reset_adj)
         rl.addWidget(adj_card)
@@ -1436,57 +2084,34 @@ class PageEditDialog(QDialog):
 
         # ── BOTTOM: fixed action bar ────────────────────────────────────
         bottom_bar = QWidget()
+        bottom_bar.setObjectName("editBottomBar")
         bottom_bar.setStyleSheet(f"""
-            QWidget {{
-                background: {BG_SIDEBAR};
-                border-top: 1px solid {BORDER};
+            QWidget#editBottomBar {{
+                background: {BG_SURFACE};
+                border-top: 1px solid {LINE};
             }}
         """)
         bl = QHBoxLayout(bottom_bar)
         bl.setContentsMargins(16, 6, 16, 8)
         bl.setSpacing(8)
 
-        self.crop_btn = QPushButton("✂  Kırpma Modunu Aç")
-        self.crop_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: transparent; color: {ACCENT};
-                border: 2px solid {ACCENT}; border-radius: 8px;
-                padding: 6px 16px; font-size: 12px; font-weight: 600;
-            }}
-            QPushButton:hover {{
-                background: rgba(6,182,212,0.12);
-            }}
-            QPushButton:checked {{
-                background: rgba(6,182,212,0.18);
-            }}
-        """)
-        self.crop_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.crop_btn = Button(_("✂  Kırpma Modunu Aç"), variant="outline", accent=TILE_SCAN)
         self.crop_btn.setCheckable(True)
-        self.crop_btn.setMinimumHeight(36)
         self.crop_btn.toggled.connect(self._toggle_crop)
         bl.addWidget(self.crop_btn)
 
         bl.addStretch()
 
-        cancel_btn = QPushButton("İptal")
-        cancel_btn.setObjectName("secondaryBtn")
-        cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        cancel_btn.setMinimumHeight(36)
+        cancel_btn = Button(_("İptal"), variant="ghost", accent=TILE_SCAN)
         cancel_btn.setMinimumWidth(80)
         cancel_btn.clicked.connect(self.reject)
         bl.addWidget(cancel_btn)
 
-        apply_all_btn = QPushButton("⬡  Tüm Sayfalara Uygula")
-        apply_all_btn.setObjectName("secondaryBtn")
-        apply_all_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        apply_all_btn.setMinimumHeight(36)
+        apply_all_btn = Button(_("⬡  Tüm Sayfalara Uygula"), variant="outline", accent=TILE_SCAN)
         apply_all_btn.clicked.connect(lambda: self._finish(all_pages=True))
         bl.addWidget(apply_all_btn)
 
-        apply_btn = QPushButton("✔  Bu Sayfaya Uygula")
-        apply_btn.setObjectName("primaryBtn")
-        apply_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        apply_btn.setMinimumHeight(36)
+        apply_btn = Button(_("✔  Bu Sayfaya Uygula"), variant="primary", accent=TILE_SCAN)
         apply_btn.clicked.connect(lambda: self._finish(all_pages=False))
         bl.addWidget(apply_btn)
 
@@ -1495,11 +2120,11 @@ class PageEditDialog(QDialog):
     def _slider_row(self, label, parent_layout):
         header_row = QHBoxLayout()
         lbl = QLabel(label)
-        lbl.setStyleSheet(f"color:{TEXT_SECONDARY}; font-size:11px;")
+        lbl.setStyleSheet(f"color:{FG_MUTED}; font-size:11px;")
         val_lbl = QLabel("0")
         val_lbl.setFixedWidth(36)
         val_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        val_lbl.setStyleSheet(f"color:{ACCENT}; font-size:11px; font-weight:600;")
+        val_lbl.setStyleSheet(f"color:{FG}; font-size:11px; font-weight:600;")
         header_row.addWidget(lbl)
         header_row.addStretch()
         header_row.addWidget(val_lbl)
@@ -1510,17 +2135,18 @@ class PageEditDialog(QDialog):
         sl.setStyleSheet(f"""
             QSlider::groove:horizontal {{
                 height: 4px;
-                background: rgba(255,255,255,0.1);
+                background: {LINE};
                 border-radius: 2px;
             }}
             QSlider::handle:horizontal {{
-                background: {ACCENT};
-                width: 14px; height: 14px;
-                margin: -5px 0;
+                background: #FFFFFF;
+                border: 2px solid {TILE_SCAN};
+                width: 10px; height: 10px;
+                margin: -6px 0;
                 border-radius: 7px;
             }}
             QSlider::sub-page:horizontal {{
-                background: {ACCENT};
+                background: {TILE_SCAN};
                 border-radius: 2px;
             }}
         """)
@@ -1536,7 +2162,8 @@ class PageEditDialog(QDialog):
     # ── Crop ──────────────────────────────────────────────────────────
     def _toggle_crop(self, active):
         self.crop_overlay.set_crop_mode(active)
-        self.crop_btn.setText("✂  Kırpma Modunu Kapat" if active else "✂  Kırpma Modunu Aç")
+        self.crop_btn.setText(_("✂  Kırpma Modunu Kapat") if active else _("✂  Kırpma Modunu Aç"))
+        self.crop_btn.setVariant("primary" if active else "outline")
         if not active:
             self._crop_rect_pil = None
             self._refresh_preview()
@@ -1679,20 +2306,20 @@ class ScanPage(QWidget):
         title_row = QHBoxLayout()
         title_row.setSpacing(8)
         title_row.setContentsMargins(0, 0, 0, 0)
-        title = QLabel("Tara")
+        title = QLabel(_("Tara"))
         title.setObjectName("title")
         title_row.addWidget(title)
         badge = QLabel("SCAN")
         badge.setStyleSheet(f"""
-            background: {TILE_SCAN}; color: white; font-size: 9px;
-            font-weight: 700; border-radius: 4px; padding: 2px 7px;
-            letter-spacing: 1px;
+            background: {tint(TILE_SCAN, 0.12)}; color: {TILE_SCAN}; font-size: 11px;
+            font-weight: 600; border-radius: 999px; padding: 2px 10px;
+            border: none;
         """)
         title_row.addWidget(badge)
         title_row.addStretch()
         layout.addLayout(title_row)
 
-        sub = QLabel("Belge veya fotoğraflarınızı tarayın")
+        sub = QLabel(_("Belge veya fotoğraflarınızı tarayın"))
         sub.setObjectName("subtitle")
         layout.addWidget(sub)
 
@@ -1701,34 +2328,42 @@ class ScanPage(QWidget):
         preview_card.setObjectName("previewCard")
         preview_card.setMinimumHeight(320)
         preview_card.setStyleSheet(f"""
-            QFrame {{ background: {BG_SIDEBAR}; border-radius: 10px;
-                     border: 1px solid rgba(16,185,129,0.25); }}
+            QFrame#previewCard {{ background: {BG_MUTED}; border-radius: {RADIUS_LG}px;
+                     border: 1px solid {LINE}; }}
         """)
         preview_layout = QVBoxLayout(preview_card)
         preview_layout.setContentsMargins(12, 12, 12, 12)
 
         self.preview_label = QLabel()
         self.preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview_label.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 28px;")
-        self.preview_label.setText("🖹\n\nTaramak için aşağıdaki butona tıklayın")
+        self.preview_label.setStyleSheet(f"color: {FG_MUTED}; font-size: 13px; background: transparent; border: none;")
+        self.preview_label.setTextFormat(Qt.TextFormat.RichText)
+        self.preview_label.setText(self._empty_html(_("Taramak için aşağıdaki butona tıklayın")))
         self.preview_label.setWordWrap(True)
         self.preview_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         preview_layout.addWidget(self.preview_label)
+
+        self.preview_shimmer = ShimmerBar(RADIUS_MD)
+        self.preview_shimmer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.preview_shimmer.setMinimumHeight(260)
+        self.preview_shimmer.setVisible(False)
+        preview_layout.addWidget(self.preview_shimmer)
         layout.addWidget(preview_card)
 
         # Scan settings
         scan_card = QFrame()
+        scan_card.setObjectName("card")
         scan_card.setStyleSheet(f"""
-            QFrame {{ background: {BG_CARD}; border-radius: 10px;
-                     border: 1px solid {BORDER};
-                     border-left: 3px solid #10B981; }}
+            QFrame#card {{ background: {BG_SURFACE}; border-radius: {RADIUS_LG}px;
+                     border: 1px solid {LINE}; }}
+            QLabel#sectionLabel {{ border-radius:0px; border:none; background:transparent; }}
         """)
         sg = QHBoxLayout(scan_card)
         sg.setContentsMargins(24, 16, 24, 16)
         sg.setSpacing(16)
 
         col1 = QVBoxLayout()
-        lbl1 = QLabel("ÇÖZÜNÜRLÜK"); lbl1.setObjectName("sectionLabel")
+        lbl1 = QLabel(_("ÇÖZÜNÜRLÜK")); lbl1.setObjectName("sectionLabel")
         self.res_combo = StyledComboBox()
         self.res_combo.view().setFrameShape(QFrame.Shape.NoFrame)
         self.res_combo.addItems(["75 DPI", "150 DPI", "300 DPI", "600 DPI", "1200 DPI"])
@@ -1737,23 +2372,24 @@ class ScanPage(QWidget):
         sg.addLayout(col1)
 
         col2 = QVBoxLayout()
-        lbl2 = QLabel("RENK MODU"); lbl2.setObjectName("sectionLabel")
+        lbl2 = QLabel(_("RENK MODU")); lbl2.setObjectName("sectionLabel")
         self.color_combo = StyledComboBox()
         self.color_combo.view().setFrameShape(QFrame.Shape.NoFrame)
-        self.color_combo.addItems(["Renkli", "Gri Tonlama", "Siyah Beyaz"])
+        for _label, _key in [(_("Renkli"), "color"), (_("Gri Tonlama"), "gray"), (_("Siyah Beyaz"), "lineart")]:
+            self.color_combo.addItem(_label, _key)
         col2.addWidget(lbl2); col2.addWidget(self.color_combo)
         sg.addLayout(col2)
 
         col3 = QVBoxLayout()
-        lbl3 = QLabel("SAYFA BOYUTU"); lbl3.setObjectName("sectionLabel")
+        lbl3 = QLabel(_("SAYFA BOYUTU")); lbl3.setObjectName("sectionLabel")
         self.page_combo = StyledComboBox()
         self.page_combo.view().setFrameShape(QFrame.Shape.NoFrame)
-        self.page_combo.addItems(["Otomatik", "A4", "A5", "A3", "Letter"])
+        self.page_combo.addItems([_("Otomatik"), "A4", "A5", "A3", "Letter"])
         col3.addWidget(lbl3); col3.addWidget(self.page_combo)
         sg.addLayout(col3)
 
         col4 = QVBoxLayout()
-        lbl4 = QLabel("GECİKME (sn)"); lbl4.setObjectName("sectionLabel")
+        lbl4 = QLabel(_("GECİKME (sn)")); lbl4.setObjectName("sectionLabel")
         self.delay_combo = StyledComboBox()
         self.delay_combo.view().setFrameShape(QFrame.Shape.NoFrame)
         self.delay_combo.addItems(["0", "3", "6", "10", "15"])
@@ -1765,16 +2401,17 @@ class ScanPage(QWidget):
         # Page strip — visible when >1 page scanned
         self.pages_card = card()
         self.pages_card.setVisible(False)
+        self.pages_card.setStyleSheet("QLabel#sectionLabel { border-radius:0px; border:none; background:transparent; }")
         pc = QVBoxLayout(self.pages_card)
         pc.setContentsMargins(16, 14, 16, 14)
         pc.setSpacing(10)
 
         pages_header = QHBoxLayout()
-        pages_title = QLabel("SAYFALAR")
+        pages_title = QLabel(_("SAYFALAR"))
         pages_title.setObjectName("sectionLabel")
         pages_header.addWidget(pages_title)
         self.pages_count_lbl = QLabel("")
-        self.pages_count_lbl.setStyleSheet(f"color:{TEXT_SECONDARY}; font-size:11px;")
+        self.pages_count_lbl.setStyleSheet(f"color:{FG_MUTED}; font-size:11px; background:transparent; border:none;")
         pages_header.addWidget(self.pages_count_lbl)
         pages_header.addStretch()
         pc.addLayout(pages_header)
@@ -1797,7 +2434,7 @@ class ScanPage(QWidget):
         pc.addWidget(self.thumb_scroll)
 
         # Page order operations — compact combo + run button
-        ops_lbl = QLabel("SAYFA SIRALAMA İŞLEMLERİ")
+        ops_lbl = QLabel(_("SAYFA SIRALAMA İŞLEMLERİ"))
         ops_lbl.setObjectName("sectionLabel")
         pc.addWidget(ops_lbl)
 
@@ -1807,19 +2444,16 @@ class ScanPage(QWidget):
         self._ops_combo = StyledComboBox()
         self._ops_combo.view().setFrameShape(QFrame.Shape.NoFrame)
         self._ops_combo.addItems([
-            "⇄  Birleştir (Çift taraflı)",
-            "⇄↩  Ters Birleştir",
-            "↕₁  Tek Sayfaları Döndür",
-            "↕₂  Çift Sayfaları Döndür",
-            "⇅  Sırayı Tersine Çevir",
+            _("⇄  Birleştir (Çift taraflı)"),
+            _("⇄↩  Ters Birleştir"),
+            _("↕₁  Tek Sayfaları Döndür"),
+            _("↕₂  Çift Sayfaları Döndür"),
+            _("⇅  Sırayı Tersine Çevir"),
         ])
-        self._ops_combo.setToolTip("Uygulanacak sayfa işlemini seçin")
+        self._ops_combo.setToolTip(_("Uygulanacak sayfa işlemini seçin"))
         ops_row.addWidget(self._ops_combo, 1)
 
-        ops_run_btn = QPushButton("Uygula")
-        ops_run_btn.setObjectName("secondaryBtn")
-        ops_run_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        ops_run_btn.setMinimumHeight(34)
+        ops_run_btn = Button(_("Uygula"), variant="secondary", accent=TILE_SCAN)
         ops_run_btn.setMinimumWidth(80)
         ops_run_btn.clicked.connect(self._run_selected_op)
         ops_row.addWidget(ops_run_btn)
@@ -1834,17 +2468,11 @@ class ScanPage(QWidget):
         ec.setContentsMargins(0, 0, 0, 0)
         ec.setSpacing(10)
 
-        self.edit_page_btn = QPushButton("✏  Seçili Sayfayı Düzenle")
-        self.edit_page_btn.setObjectName("secondaryBtn")
-        self.edit_page_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.edit_page_btn.setMinimumHeight(40)
+        self.edit_page_btn = Button(_("✏  Seçili Sayfayı Düzenle"), variant="outline", accent=TILE_SCAN)
         self.edit_page_btn.clicked.connect(lambda: self._open_edit_dialog(all_pages=False))
         ec.addWidget(self.edit_page_btn)
 
-        self.edit_all_btn = QPushButton("⬡  Tüm Sayfaları Düzenle")
-        self.edit_all_btn.setObjectName("secondaryBtn")
-        self.edit_all_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.edit_all_btn.setMinimumHeight(40)
+        self.edit_all_btn = Button(_("⬡  Tüm Sayfaları Düzenle"), variant="outline", accent=TILE_SCAN)
         self.edit_all_btn.clicked.connect(lambda: self._open_edit_dialog(all_pages=True))
         ec.addWidget(self.edit_all_btn)
 
@@ -1855,7 +2483,7 @@ class ScanPage(QWidget):
         layout.addWidget(self.progress)
 
         self.status_label = QLabel("")
-        self.status_label.setStyleSheet(f"color: {TEXT_SECONDARY};")
+        self.status_label.setStyleSheet(f"color: {FG_MUTED};")
         layout.addWidget(self.status_label)
 
         layout.addStretch()
@@ -1864,50 +2492,35 @@ class ScanPage(QWidget):
 
         # Buttons fixed at bottom
         bottom = QWidget()
-        bottom.setStyleSheet(f"background: {BG_DARK};")
+        bottom.setStyleSheet(f"background: {BG_APP};")
         bl = QHBoxLayout(bottom)
         bl.setContentsMargins(20, 6, 20, 10)
         bl.setSpacing(8)
 
-        self.scan_btn = QPushButton("◎  Yeni Sayfa Tara")
-        self.scan_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.scan_btn = Button(_("◎  Yeni Sayfa Tara"), variant="primary", accent=TILE_SCAN)
         self.scan_btn.clicked.connect(self._scan)
-        self.scan_btn.setMinimumHeight(34)
-        self.scan_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: {TILE_SCAN};
-                color: white; border: none; border-radius: 8px;
-                padding: 8px 20px; font-size: 12px; font-weight: 700;
-            }}
-            QPushButton:hover {{
-                background: #219A52;
-            }}
-            QPushButton:disabled {{ background: #CCCCCC; color: #888888; }}
-        """)
         bl.addWidget(self.scan_btn)
 
-        self.add_page_btn = QPushButton("➕  Sayfa Ekle")
-        self.add_page_btn.setObjectName("secondaryBtn")
-        self.add_page_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.add_page_btn = Button(_("➕  Sayfa Ekle"), variant="outline", accent=TILE_SCAN)
         self.add_page_btn.clicked.connect(self._scan_add_page)
         self.add_page_btn.setEnabled(False)
-        self.add_page_btn.setMinimumHeight(34)
         bl.addWidget(self.add_page_btn)
 
-        self.save_btn = QPushButton("↓  Tümünü Kaydet")
-        self.save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.save_btn.setStyleSheet(f"""
-            QPushButton {{ background: {TILE_SCAN}; color: white; border: none;
-                border-radius: 8px; padding: 10px 28px; font-size: 13px; font-weight: 700; }}
-            QPushButton:hover {{ background: #219A52; }}
-            QPushButton:disabled {{ background: #CCCCCC; color: #888888; }}
-        """)
+        self.save_btn = Button(_("↓  Tümünü Kaydet"), variant="primary", accent=TILE_SCAN)
         self.save_btn.clicked.connect(self._save)
         self.save_btn.setEnabled(False)
-        self.save_btn.setMinimumHeight(34)
         bl.addWidget(self.save_btn)
 
         outer.addWidget(bottom)
+
+    @staticmethod
+    def _empty_html(msg):
+        return (f"<div style='font-size:36px; color:{FG_SUBTLE};'>◎</div>"
+                f"<div style='font-size:13px; color:{FG_MUTED};'>{msg}</div>")
+
+    def _set_scanning(self, on):
+        self.preview_shimmer.setVisible(on)
+        self.preview_label.setVisible(not on)
 
     def _run_selected_op(self):
         idx = self._ops_combo.currentIndex()
@@ -1923,7 +2536,7 @@ class ScanPage(QWidget):
     def _start_scan_worker(self, on_done):
         delay = int(self.delay_combo.currentText())
         res = self._get_resolution()
-        mode = self.color_combo.currentText()
+        mode = self.color_combo.currentData() or "color"
 
         def go():
             self.worker = ScanWorker(res, mode)
@@ -1933,7 +2546,7 @@ class ScanPage(QWidget):
             self.worker.start()
 
         if delay > 0:
-            self.status_label.setText(f"⏳  {delay} saniye bekleniyor...")
+            self.status_label.setText(_("⏳  {delay} saniye bekleniyor...", delay=delay))
             QTimer.singleShot(delay * 1000, go)
         else:
             go()
@@ -1948,8 +2561,9 @@ class ScanPage(QWidget):
         self.progress.setVisible(True)
         self.progress.setRange(0, 100)
         self.progress.setValue(10)
-        self.status_label.setText("Taranıyor...")
-        self.status_label.setStyleSheet(f"color: {TEXT_SECONDARY};")
+        self.status_label.setText(_("Taranıyor..."))
+        self.status_label.setStyleSheet(f"color: {FG_MUTED};")
+        self._set_scanning(True)
         self._start_scan_worker(self._on_scan_done)
 
     def _scan_add_page(self):
@@ -1959,12 +2573,14 @@ class ScanPage(QWidget):
         self.progress.setVisible(True)
         self.progress.setRange(0, 100)
         self.progress.setValue(10)
-        self.status_label.setText("Yeni sayfa taranıyor...")
-        self.status_label.setStyleSheet(f"color: {TEXT_SECONDARY};")
+        self.status_label.setText(_("Yeni sayfa taranıyor..."))
+        self.status_label.setStyleSheet(f"color: {FG_MUTED};")
+        self._set_scanning(True)
         self._start_scan_worker(self._on_page_added)
 
     def _on_scan_done(self, pil_img):
         self.progress.setValue(100)
+        self._set_scanning(False)
         self.scanned_image = pil_img
         self._orig_image = pil_img.copy()
         self.pages = [pil_img.copy()]
@@ -1975,10 +2591,12 @@ class ScanPage(QWidget):
         self.save_btn.setEnabled(True)
         self.edit_card.setVisible(True)
         self.progress.setVisible(False)
-        self.status_label.setText("✓Tarama tamamlandı")
+        self.status_label.setText(_("✓Tarama tamamlandı"))
         self.status_label.setStyleSheet(f"color: {SUCCESS};")
+        show_toast(self, _("Tarama tamamlandı"), kind="success")
 
     def _on_page_added(self, pil_img):
+        self._set_scanning(False)
         self.pages.append(pil_img.copy())
         self.scanned_image = pil_img
         self._orig_image = pil_img.copy()
@@ -1989,7 +2607,7 @@ class ScanPage(QWidget):
         self.save_btn.setEnabled(True)
         self.edit_card.setVisible(True)
         self.progress.setVisible(False)
-        self.status_label.setText(f"✓{len(self.pages)} sayfa tarandı")
+        self.status_label.setText(_("✓{n} sayfa tarandı", n=len(self.pages)))
         self.status_label.setStyleSheet(f"color: {SUCCESS};")
 
     def _refresh_thumbs(self):
@@ -2003,10 +2621,11 @@ class ScanPage(QWidget):
             thumb = PageThumb(img, i)
             thumb.remove_requested.connect(self._remove_page)
             thumb.move_requested.connect(self._move_page)
+            thumb.setSelected(i == len(self.pages) - 1)
             self.thumb_row.insertWidget(i, thumb)
 
         count = len(self.pages)
-        self.pages_count_lbl.setText(f"{count} sayfa")
+        self.pages_count_lbl.setText(_("{n} sayfa", n=count))
         self.pages_card.setVisible(count > 0)
 
     def _remove_page(self, idx):
@@ -2023,7 +2642,7 @@ class ScanPage(QWidget):
                 self.save_btn.setEnabled(False)
                 self.add_page_btn.setEnabled(False)
                 self.preview_label.setPixmap(QPixmap())
-                self.preview_label.setText("🖹\n\nÖnizleme burada görünecek")
+                self.preview_label.setText(self._empty_html(_("Önizleme burada görünecek")))
 
     def _move_page(self, idx, direction):
         new_idx = idx + direction
@@ -2045,7 +2664,7 @@ class ScanPage(QWidget):
             if i < len(back):  result.append(back[i])
         self.pages = result
         self._refresh_thumbs()
-        self.status_label.setText("✓Çift taraflı birleştirme yapıldı")
+        self.status_label.setText(_("✓Çift taraflı birleştirme yapıldı"))
         self.status_label.setStyleSheet(f"color:{SUCCESS};")
 
     def _op_interleave_reverse(self):
@@ -2061,27 +2680,27 @@ class ScanPage(QWidget):
             if i < len(back):  result.append(back[i])
         self.pages = result
         self._refresh_thumbs()
-        self.status_label.setText("✓Ters çift taraflı birleştirme yapıldı")
+        self.status_label.setText(_("✓Ters çift taraflı birleştirme yapıldı"))
         self.status_label.setStyleSheet(f"color:{SUCCESS};")
 
     def _op_rotate_odd(self):
         for i in range(0, len(self.pages), 2):
             self.pages[i] = self.pages[i].rotate(180, expand=True)
         self._refresh_thumbs()
-        self.status_label.setText("✓Tek sayfalar döndürüldü")
+        self.status_label.setText(_("✓Tek sayfalar döndürüldü"))
         self.status_label.setStyleSheet(f"color:{SUCCESS};")
 
     def _op_rotate_even(self):
         for i in range(1, len(self.pages), 2):
             self.pages[i] = self.pages[i].rotate(180, expand=True)
         self._refresh_thumbs()
-        self.status_label.setText("✓Çift sayfalar döndürüldü")
+        self.status_label.setText(_("✓Çift sayfalar döndürüldü"))
         self.status_label.setStyleSheet(f"color:{SUCCESS};")
 
     def _op_reverse(self):
         self.pages = list(reversed(self.pages))
         self._refresh_thumbs()
-        self.status_label.setText("✓Sayfa sırası tersine çevrildi")
+        self.status_label.setText(_("✓Sayfa sırası tersine çevrildi"))
         self.status_label.setStyleSheet(f"color:{SUCCESS};")
 
     def _update_preview(self, pil_img):
@@ -2115,19 +2734,23 @@ class ScanPage(QWidget):
                     d2.sharp_sl.setValue(dlg.sharp_sl.value())
                     d2._refresh_preview()
                     self.pages[i] = d2.result_image()
-                self.status_label.setText(f"✓Tüm sayfalara uygulandı")
+                self.status_label.setText(_("✓Tüm sayfalara uygulandı"))
             else:
                 self.pages[idx] = result
-                self.status_label.setText("✓Sayfa güncellendi")
+                self.status_label.setText(_("✓Sayfa güncellendi"))
             self.status_label.setStyleSheet(f"color:{SUCCESS};")
             self._refresh_thumbs()
             self._update_preview(self.pages[-1])
 
     def _on_scan_error(self, msg):
+        self._set_scanning(False)
         self.progress.setVisible(False)
         self.scan_btn.setEnabled(True)
+        self.add_page_btn.setEnabled(bool(self.pages))
+        self.save_btn.setEnabled(bool(self.pages))
         self.status_label.setText(f"✗{msg}")
-        self.status_label.setStyleSheet(f"color: {DANGER};")
+        self.status_label.setStyleSheet(f"color: {DESTRUCTIVE};")
+        show_toast(self, _("Tarama başarısız"), kind="error", description=str(msg))
 
     def _save(self):
         if not self.pages and self.scanned_image is None:
@@ -2136,7 +2759,7 @@ class ScanPage(QWidget):
         app = QApplication.instance()
         _ss = app.styleSheet()
         app.setStyleSheet("")
-        dlg = QFileDialog(self, "Kaydet", os.path.expanduser(f"~/{default_name}"))
+        dlg = QFileDialog(self, _("Kaydet"), os.path.expanduser(f"~/{default_name}"))
         dlg.setNameFilter("PDF (*.pdf);;PNG (*.png);;JPEG (*.jpg)")
         dlg.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
         result = dlg.exec()
@@ -2152,8 +2775,9 @@ class ScanPage(QWidget):
             imgs[0].convert("RGB").save(path, "JPEG")
         else:
             imgs[0].save(path, "PNG")
-        self.status_label.setText(f"✓Kaydedildi: {os.path.basename(path)}")
+        self.status_label.setText(_("✓Kaydedildi: {name}", name=os.path.basename(path)))
         self.status_label.setStyleSheet(f"color: {SUCCESS};")
+        show_toast(self, _("Kaydedildi"), kind="success", description=os.path.basename(path))
 
 
 class CopyPage(QWidget):
@@ -2180,32 +2804,38 @@ class CopyPage(QWidget):
         title_row = QHBoxLayout()
         title_row.setSpacing(8)
         title_row.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        title = QLabel("Kopyala")
+        title = QLabel(_("Kopyala"))
         title.setObjectName("title")
         title_row.addWidget(title)
         badge = QLabel("COPY")
         badge.setStyleSheet(f"""
-            background: {TILE_COPY}; color: white; font-size: 9px;
-            font-weight: 700; border-radius: 4px; padding: 2px 7px;
-            letter-spacing: 1px;
+            background: {tint(TILE_COPY, 0.12)}; color: {TILE_COPY}; font-size: 11px;
+            font-weight: 600; border-radius: 999px; padding: 2px 10px;
+            border: none;
         """)
         title_row.addWidget(badge)
         title_row.addStretch()
         layout.addLayout(title_row)
 
-        sub = QLabel("Belgeyi tarayın ve anında yazdırın")
+        sub = QLabel(_("Belgeyi tarayın ve anında yazdırın"))
         sub.setObjectName("subtitle")
         layout.addWidget(sub)
 
         # Visual step indicator: 1. Ayarla → 2. Tara → 3. Yazdır
         steps_card = card()
+        steps_card.setStyleSheet(f"""
+            QFrame#card {{ background: {BG_SURFACE}; border: 1px solid {LINE};
+                          border-radius: {RADIUS_LG}px; }}
+        """)
         sl = QHBoxLayout(steps_card)
         sl.setContentsMargins(14, 10, 14, 10)
         sl.setSpacing(0)
 
         self._step_circles = []
         self._step_labels_list = []
-        step_defs = [("1", "Ayarla"), ("2", "Tara"), ("3", "Yazdır")]
+        self._step_lines = []
+        self._step_nums = ["1", "2", "3"]
+        step_defs = [("1", _("Ayarla")), ("2", _("Tara")), ("3", _("Yazdır"))]
 
         for i, (num, label) in enumerate(step_defs):
             step_w = QWidget()
@@ -2218,17 +2848,17 @@ class CopyPage(QWidget):
             circle.setFixedSize(22, 22)
             circle.setAlignment(Qt.AlignmentFlag.AlignCenter)
             circle.setStyleSheet(f"""
-                background: rgba(255,255,255,0.1);
+                background: {BG_MUTED}; border: none;
                 border-radius: 11px;
-                color: {TEXT_SECONDARY};
-                font-weight: bold;
+                color: {FG_SUBTLE};
+                font-weight: 600;
                 font-size: 11px;
             """)
             step_col.addWidget(circle, alignment=Qt.AlignmentFlag.AlignCenter)
 
             lbl = QLabel(label)
             lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            lbl.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 10px;")
+            lbl.setStyleSheet(f"color: {FG_SUBTLE}; font-size: 11px; background: transparent; border: none;")
             step_col.addWidget(lbl)
 
             self._step_circles.append(circle)
@@ -2239,7 +2869,8 @@ class CopyPage(QWidget):
                 line = QFrame()
                 line.setFrameShape(QFrame.Shape.HLine)
                 line.setFixedHeight(2)
-                line.setStyleSheet(f"background: rgba(245,158,11,0.3); border: none;")
+                line.setStyleSheet(f"background: {LINE}; border: none;")
+                self._step_lines.append(line)
                 sl.addWidget(line, 1)
 
         layout.addWidget(steps_card)
@@ -2248,10 +2879,9 @@ class CopyPage(QWidget):
         # Settings card: quality + copies + color side by side
         settings_card = card()
         settings_card.setStyleSheet(f"""
-            QFrame {{ background: {BG_CARD}; border-radius: 10px;
-                     border: 1px solid {BORDER};
-                     border-left: 3px solid {TILE_COPY}; }}
-            QLabel#sectionLabel {{ border-radius: 0px; }}
+            QFrame#card {{ background: {BG_SURFACE}; border: 1px solid {LINE};
+                          border-radius: {RADIUS_LG}px; }}
+            QLabel#sectionLabel {{ border-radius: 0px; border: none; background: transparent; }}
         """)
         sg = QVBoxLayout(settings_card)
         sg.setContentsMargins(14, 10, 14, 10)
@@ -2261,7 +2891,7 @@ class CopyPage(QWidget):
         row1.setSpacing(10)
 
         col1 = QVBoxLayout()
-        lbl1 = QLabel("YAZICI"); lbl1.setObjectName("sectionLabel")
+        lbl1 = QLabel(_("YAZICI")); lbl1.setObjectName("sectionLabel")
         self.printer_combo = StyledComboBox()
         self.printer_combo.view().setFrameShape(QFrame.Shape.NoFrame)
         self._load_printers()
@@ -2269,7 +2899,7 @@ class CopyPage(QWidget):
         row1.addLayout(col1, 2)
 
         col2 = QVBoxLayout()
-        lbl2 = QLabel("KOPYA SAYISI"); lbl2.setObjectName("sectionLabel")
+        lbl2 = QLabel(_("KOPYA SAYISI")); lbl2.setObjectName("sectionLabel")
         self.copies_spin = CounterWidget(minimum=1, maximum=99, color=TILE_COPY)
         col2.addWidget(lbl2); col2.addWidget(self.copies_spin)
         row1.addLayout(col2, 1)
@@ -2280,17 +2910,17 @@ class CopyPage(QWidget):
         row2.setSpacing(10)
 
         col3 = QVBoxLayout()
-        lbl3 = QLabel("KALİTE (DPI)"); lbl3.setObjectName("sectionLabel")
+        lbl3 = QLabel(_("KALİTE (DPI)")); lbl3.setObjectName("sectionLabel")
         self.quality_combo = StyledComboBox()
         self.quality_combo.view().setFrameShape(QFrame.Shape.NoFrame)
-        self.quality_combo.addItems(["75 DPI (Taslak)", "150 DPI", "300 DPI (Normal)", "600 DPI (Yüksek)"])
+        self.quality_combo.addItems([_("75 DPI (Taslak)"), "150 DPI", _("300 DPI (Normal)"), _("600 DPI (Yüksek)")])
         self.quality_combo.setCurrentIndex(2)
         col3.addWidget(lbl3); col3.addWidget(self.quality_combo)
         row2.addLayout(col3, 2)
 
         col4 = QVBoxLayout()
         col4.addSpacing(14)
-        self.color_check = RoundCheckBox("Renkli Kopyala")
+        self.color_check = Switch(_("Renkli Kopyala"), accent=TILE_COPY)
         self.color_check.setChecked(True)
         col4.addWidget(self.color_check)
         row2.addLayout(col4, 1)
@@ -2303,7 +2933,7 @@ class CopyPage(QWidget):
         layout.addWidget(self.progress)
 
         self.status_label = QLabel("")
-        self.status_label.setStyleSheet(f"color: {TEXT_SECONDARY};")
+        self.status_label.setStyleSheet(f"color: {FG_MUTED};")
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
 
@@ -2313,24 +2943,14 @@ class CopyPage(QWidget):
 
         # Copy button fixed at bottom
         bottom = QWidget()
-        bottom.setStyleSheet(f"background: {BG_DARK};")
+        bottom.setObjectName("bottomBar")
+        bottom.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        bottom.setStyleSheet(f"QWidget#bottomBar {{ background: {BG_APP}; border-top: 1px solid {LINE}; }}")
         bl = QVBoxLayout(bottom)
-        bl.setContentsMargins(16, 6, 16, 10)
-        self.copy_btn = QPushButton("◈  Kopyalamaya Başla")
-        self.copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        bl.setContentsMargins(16, 8, 16, 12)
+        self.copy_btn = Button("◈  " + _("Kopyalamaya Başla"), "primary", accent=TILE_COPY)
         self.copy_btn.clicked.connect(self._copy)
-        self.copy_btn.setMinimumHeight(36)
-        self.copy_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: {TILE_COPY};
-                color: white; border: none; border-radius: 8px;
-                padding: 10px 28px; font-size: 13px; font-weight: 700;
-            }}
-            QPushButton:hover {{
-                background: #2471A3;
-            }}
-            QPushButton:disabled {{ background: #CCCCCC; color: #888888; }}
-        """)
+        self.copy_btn.setMinimumHeight(40)
         bl.addWidget(self.copy_btn)
         outer.addWidget(bottom)
 
@@ -2339,38 +2959,42 @@ class CopyPage(QWidget):
         for i, (circle, lbl) in enumerate(zip(self._step_circles, self._step_labels_list)):
             active = (i + 1 == step_num)
             done = (i + 1 < step_num)
+            circle.setText("✓" if done else self._step_nums[i])
             if active:
                 circle.setStyleSheet(f"""
-                    background: {TILE_COPY};
+                    background: {TILE_COPY}; border: none;
                     border-radius: 11px;
                     color: white;
-                    font-weight: bold;
+                    font-weight: 600;
                     font-size: 11px;
                 """)
-                lbl.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 12px; font-weight: bold;")
+                lbl.setStyleSheet(f"color: {FG}; font-size: 11px; font-weight: 600; background: transparent; border: none;")
             elif done:
                 circle.setStyleSheet(f"""
-                    background: {SUCCESS};
+                    background: {SUCCESS}; border: none;
                     border-radius: 11px;
                     color: white;
-                    font-weight: bold;
+                    font-weight: 600;
                     font-size: 11px;
                 """)
-                lbl.setStyleSheet(f"color: {SUCCESS}; font-size: 10px;")
+                lbl.setStyleSheet(f"color: {FG_MUTED}; font-size: 11px; background: transparent; border: none;")
             else:
                 circle.setStyleSheet(f"""
-                    background: rgba(255,255,255,0.1);
+                    background: {BG_MUTED}; border: none;
                     border-radius: 11px;
-                    color: {TEXT_SECONDARY};
-                    font-weight: bold;
+                    color: {FG_SUBTLE};
+                    font-weight: 600;
                     font-size: 11px;
                 """)
-                lbl.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 10px;")
+                lbl.setStyleSheet(f"color: {FG_SUBTLE}; font-size: 11px; background: transparent; border: none;")
+        for i, line in enumerate(self._step_lines):
+            filled = (i + 1 < step_num)
+            line.setStyleSheet(f"background: {SUCCESS if filled else LINE}; border: none;")
 
     def _load_printers(self):
         self.printer_combo.clear()
         if not CUPS_AVAILABLE:
-            self.printer_combo.addItem("CUPS bulunamadı")
+            self.printer_combo.addItem(_("CUPS bulunamadı"))
             return
         try:
             conn = cups.Connection()
@@ -2378,15 +3002,15 @@ class CopyPage(QWidget):
             for p in printers:
                 self.printer_combo.addItem(p)
         except Exception as e:
-            self.printer_combo.addItem(f"Hata: {e}")
+            self.printer_combo.addItem(_("Hata: {err}", err=e))
 
     def _copy(self):
         self.copy_btn.setEnabled(False)
         self.progress.setVisible(True)
         self.progress.setRange(0, 100)
         self.progress.setValue(5)
-        self.status_label.setText("📡  Taranıyor...")
-        self.status_label.setStyleSheet(f"color: {TEXT_SECONDARY};")
+        self.status_label.setText("📡  " + _("Taranıyor..."))
+        self.status_label.setStyleSheet(f"color: {FG_MUTED};")
         self._set_active_step(2)
 
         self.scan_worker = ScanWorker(300, "Renkli" if self.color_check.isChecked() else "Gri Tonlama")
@@ -2397,7 +3021,7 @@ class CopyPage(QWidget):
 
     def _on_scanned(self, pil_img):
         self.progress.setValue(65)
-        self.status_label.setText("▷  Yazdırılıyor...")
+        self.status_label.setText("▷  " + _("Yazdırılıyor..."))
         self._set_active_step(3)
 
         tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
@@ -2417,8 +3041,8 @@ class CopyPage(QWidget):
         self.progress.setValue(100)
         self.copy_btn.setEnabled(True)
         if success:
-            self.status_label.setText("✓Kopyalama tamamlandı!")
-            self.status_label.setStyleSheet(f"color: {SUCCESS};")
+            self.status_label.setText("")
+            show_toast(self, _("Kopyalama tamamlandı"), kind="success")
             QTimer.singleShot(3000, lambda: self.progress.setVisible(False))
             QTimer.singleShot(3000, lambda: self._set_active_step(1))
         else:
@@ -2427,109 +3051,116 @@ class CopyPage(QWidget):
     def _on_error(self, msg):
         self.progress.setVisible(False)
         self.copy_btn.setEnabled(True)
-        self.status_label.setText(f"✗{msg}")
-        self.status_label.setStyleSheet(f"color: {DANGER};")
+        self.status_label.setText("")
+        show_toast(self, _("Kopyalama başarısız"), kind="error", description=str(msg))
         self._set_active_step(1)
 
 
 class InkLevelWidget(QDialog):
+    _levels_ready = pyqtSignal(object)
+
+    INK_COLORS = {
+        "Siyah": "#1F2937",
+        "Cyan": "#06B6D4",
+        "Magenta": "#EC4899",
+        "Sarı": "#EAB308",
+    }
+
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Mürekkep Seviyeleri")
-        self.setMinimumSize(300, 200)
-        self.setStyleSheet(f"background: {BG_CARD}; color: {TEXT_PRIMARY};")
+        self.setWindowTitle(_("Mürekkep Seviyeleri"))
+        self.setMinimumSize(340, 240)
+        self.setObjectName("inkDialog")
+        self.setStyleSheet(
+            f"QDialog#inkDialog {{ background: {BG_SURFACE}; border-radius: {RADIUS_LG}px; }}"
+            f" QLabel {{ background: transparent; }}")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(20, 18, 20, 16)
+        layout.setSpacing(12)
 
-        title = QLabel("🖋 Mürekkep Seviyeleri")
-        title.setStyleSheet(f"font-size: 16px; font-weight: 700; color: {TEXT_PRIMARY}; margin-bottom: 6px;")
+        title = QLabel(_("Mürekkep Seviyeleri"))
+        title.setStyleSheet(f"font-size: 16px; font-weight: 700; color: {FG};")
         layout.addWidget(title)
 
-        levels = self._get_ink_levels()
-        colors = {
-            "Siyah": "#1F2937",
-            "Cyan": "#06B6D4",
-            "Magenta": "#EC4899",
-            "Sarı": "#EAB308",
-        }
-        label_colors = {
-            "Siyah": TEXT_PRIMARY,
-            "Cyan": "#06B6D4",
-            "Magenta": "#EC4899",
-            "Sarı": "#EAB308",
-        }
-
-        for name, color in colors.items():
+        self._rows = {}
+        for name, color in self.INK_COLORS.items():
             row = QHBoxLayout()
             row.setSpacing(10)
 
-            lbl = QLabel(name)
-            lbl.setFixedWidth(52)
-            lbl.setStyleSheet(f"color: {label_colors[name]}; font-size: 11px; font-weight: 600;")
+            lbl = QLabel(_(name))
+            lbl.setFixedWidth(60)
+            lbl.setStyleSheet(f"color: {FG}; font-size: 12px; font-weight: 600;")
             row.addWidget(lbl)
 
-            bar = QProgressBar()
-            bar.setMinimumWidth(160)
-            bar.setFixedHeight(12)
-            bar.setRange(0, 100)
-            val = levels.get(name, -1)
-            if val >= 0:
-                bar.setValue(val)
-                bar.setStyleSheet(f"""
-                    QProgressBar {{
-                        background: rgba(255,255,255,0.1);
-                        border-radius: 8px;
-                        border: none;
-                    }}
-                    QProgressBar::chunk {{
-                        background: {color};
-                        border-radius: 8px;
-                    }}
-                """)
-            else:
-                bar.setValue(0)
-                bar.setStyleSheet(f"""
-                    QProgressBar {{
-                        background: rgba(255,255,255,0.1);
-                        border-radius: 8px;
-                        border: none;
-                    }}
-                    QProgressBar::chunk {{
-                        background: #555555;
-                        border-radius: 8px;
-                    }}
-                """)
-            row.addWidget(bar)
+            shimmer = ShimmerBar(4)
+            shimmer.setFixedHeight(8)
+            shimmer.setMinimumWidth(160)
+            row.addWidget(shimmer, 1)
 
-            pct_lbl = QLabel("?" if val < 0 else f"{val}%")
-            pct_lbl.setFixedWidth(30)
-            pct_lbl.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 11px;")
-            row.addWidget(pct_lbl)
+            bar = QProgressBar()
+            bar.setFixedHeight(8)
+            bar.setRange(0, 100)
+            bar.setTextVisible(False)
+            bar.setValue(0)
+            bar.setVisible(False)
+            bar.setStyleSheet(f"""
+                QProgressBar {{ background: {BG_MUTED}; border: none; border-radius: 4px; }}
+                QProgressBar::chunk {{ background: {color}; border-radius: 4px; }}
+            """)
+            row.addWidget(bar, 1)
+
+            pct = AnimatedNumber(0)
+            pct.setPixelSize(13)
+            pct.setColor(QColor(FG_MUTED))
+            pct.setSuffix("%")
+            pct.setFixedWidth(44)
+            pct.setVisible(False)
+            row.addWidget(pct)
+
+            unknown = QLabel("?")
+            unknown.setFixedWidth(44)
+            unknown.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            unknown.setStyleSheet(f"color: {FG_SUBTLE}; font-size: 13px;")
+            unknown.setVisible(False)
+            row.addWidget(unknown)
 
             layout.addLayout(row)
+            self._rows[name] = (shimmer, bar, pct, unknown)
 
-        if all(v < 0 for v in levels.values()):
-            info = QLabel("Bilgi alınamadı")
-            info.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 11px; margin-top: 4px;")
-            layout.addWidget(info)
+        self._info = QLabel(_("Bilgi alınamadı"))
+        self._info.setStyleSheet(f"color: {FG_MUTED}; font-size: 12px;")
+        self._info.setVisible(False)
+        layout.addWidget(self._info)
 
         layout.addStretch()
 
-        close_btn = QPushButton("Kapat")
-        close_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: {BG_LIGHT};
-                color: {TEXT_PRIMARY};
-                border: none;
-                border-radius: 6px;
-                padding: 6px 16px;
-                font-size: 11px;
-            }}
-            QPushButton:hover {{ background: {BG_HOVER}; }}
-        """)
+        close_btn = Button(_("Kapat"), variant="outline", accent=ACCENT)
         close_btn.clicked.connect(self.accept)
         layout.addWidget(close_btn, alignment=Qt.AlignmentFlag.AlignRight)
+
+        self._levels_ready.connect(self._apply_levels)
+        import threading
+        threading.Thread(target=lambda: self._levels_ready.emit(self._get_ink_levels()),
+                         daemon=True).start()
+
+    def _apply_levels(self, levels):
+        try:
+            for name, (shimmer, bar, pct, unknown) in self._rows.items():
+                shimmer.stop()
+                shimmer.setVisible(False)
+                val = levels.get(name, -1)
+                if val >= 0:
+                    bar.setValue(val)
+                    bar.setVisible(True)
+                    pct.setVisible(True)
+                    pct.setValue(val)
+                else:
+                    bar.setVisible(True)
+                    unknown.setVisible(True)
+            if all(v < 0 for v in levels.values()):
+                self._info.setVisible(True)
+        except RuntimeError:
+            pass  # dialog kapatılmış
 
     def _get_ink_levels(self):
         levels = {"Siyah": -1, "Cyan": -1, "Magenta": -1, "Sarı": -1}
@@ -2581,7 +3212,7 @@ class InkLevelWidget(QDialog):
                 capture_output=True, text=True, timeout=8
             )
             for line in out.stdout.splitlines():
-                if "epson" in line.lower() and "IPv4" in line and "=" in line:
+                if PRINTER_VENDOR_KEYWORD in line.lower() and "IPv4" in line and "=" in line:
                     parts = line.split(";")
                     if len(parts) >= 8:
                         return parts[7]
@@ -2591,9 +3222,9 @@ class InkLevelWidget(QDialog):
             import cups, re
             conn = cups.Connection()
             printers = conn.getPrinters()
-            epson = [p for p in printers if "epson" in p.lower() or "ET" in p]
-            if epson:
-                uri = printers[epson[0]].get("device-uri", "")
+            vendor_printers = [p for p in printers if PRINTER_VENDOR_KEYWORD in p.lower() or "ET" in p]
+            if vendor_printers:
+                uri = printers[vendor_printers[0]].get("device-uri", "")
                 m = re.search(r'(\d{1,3}(?:\.\d{1,3}){3})', uri)
                 if m:
                     return m.group(1)
@@ -2605,10 +3236,15 @@ class InkLevelWidget(QDialog):
 class StatusBar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setObjectName("statusBar")
         self.setFixedHeight(36)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(f"""
-            background: {BG_DARK};
-            border-top: 1px solid {BORDER};
+            QWidget#statusBar {{
+                background: {BG_SURFACE};
+                border-top: 1px solid {LINE};
+            }}
+            QWidget#statusBar QLabel {{ background: transparent; }}
         """)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(14, 0, 14, 0)
@@ -2617,13 +3253,18 @@ class StatusBar(QWidget):
         self.dot = StatusDot()
         layout.addWidget(self.dot)
 
-        self.printer_label = QLabel("Yazıcı kontrol ediliyor...")
-        self.printer_label.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 10px; font-weight: 500;")
+        self.printer_label = QLabel(_("Yazıcı kontrol ediliyor..."))
+        self.printer_label.setStyleSheet(f"color: {FG_MUTED}; font-size: 12px;")
         layout.addWidget(self.printer_label)
 
         self.conn_label = QLabel()
-        self.conn_label.setStyleSheet(f"color: rgba(255,255,255,0.3); font-size: 10px;")
+        self.conn_label.setStyleSheet(f"color: {FG_SUBTLE}; font-size: 12px;")
         layout.addWidget(self.conn_label)
+
+        self.shimmer = ShimmerBar(4)
+        self.shimmer.setFixedSize(80, 8)
+        self.shimmer.setVisible(False)
+        layout.addWidget(self.shimmer)
 
         layout.addStretch()
 
@@ -2632,27 +3273,27 @@ class StatusBar(QWidget):
         self.ink_warning_dot.setVisible(False)
         layout.addWidget(self.ink_warning_dot)
 
-        ink_btn = QPushButton("🖋 Mürekkep")
-        ink_btn.setFixedHeight(22)
-        ink_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: {BG_LIGHT};
-                color: {TEXT_SECONDARY};
-                border: none;
-                border-radius: 5px;
-                padding: 0 10px;
-                font-size: 10px;
-            }}
-            QPushButton:hover {{ background: {BG_HOVER}; color: {TEXT_PRIMARY}; }}
-        """)
+        ink_btn = Button(_("Mürekkep"), variant="outline", accent=ACCENT)
+        ink_btn.setFixedHeight(26)
+        ink_btn.setMinimumHeight(26)
         ink_btn.clicked.connect(self._open_ink_dialog)
         layout.addWidget(ink_btn)
+        self.ink_btn = ink_btn
 
-        ver = QLabel("v1.0.0")
-        ver.setStyleSheet(f"color: rgba(255,255,255,0.15); font-size: 11px;")
+        ver = QLabel("v1.0.1")
+        ver.setStyleSheet(f"color: {FG_SUBTLE}; font-size: 11px;")
         layout.addWidget(ver)
 
-        self._check_printer()
+        self.shimmer.setVisible(True)
+        self.shimmer.start()
+        QTimer.singleShot(60, self._check_printer_with_shimmer)
+
+    def _check_printer_with_shimmer(self):
+        try:
+            self._check_printer()
+        finally:
+            self.shimmer.stop()
+            self.shimmer.setVisible(False)
 
     def _open_ink_dialog(self):
         dlg = InkLevelWidget(self)
@@ -2660,18 +3301,18 @@ class StatusBar(QWidget):
 
     def _check_printer(self):
         if not CUPS_AVAILABLE:
-            self.printer_label.setText("CUPS bulunamadı")
+            self.printer_label.setText(_("CUPS bulunamadı"))
             self.conn_label.setText("")
             return
         try:
             conn = cups.Connection()
             printers = conn.getPrinters()
-            epson = [p for p in printers if "epson" in p.lower() or "ET" in p]
-            target = epson[0] if epson else (list(printers.keys())[0] if printers else None)
+            vendor_printers = [p for p in printers if PRINTER_VENDOR_KEYWORD in p.lower() or "ET" in p]
+            target = vendor_printers[0] if vendor_printers else (list(printers.keys())[0] if printers else None)
             if target:
                 attrs = printers[target]
                 self.dot.setOnline(True)
-                self.printer_label.setStyleSheet(f"color: {SUCCESS}; font-size: 10px; font-weight: 500;")
+                self.printer_label.setStyleSheet(f"color: {FG_MUTED}; font-size: 12px;")
                 location = attrs.get("printer-location", "")
                 uri = attrs.get("device-uri", "")
                 if "socket://" in uri or "ipp://" in uri or "http://" in uri:
@@ -2698,7 +3339,7 @@ class StatusBar(QWidget):
                         ab = _sp.run(["avahi-browse", "-rp", "_ipp._tcp", "--terminate"],
                             capture_output=True, text=True, timeout=6)
                         for _line in ab.stdout.splitlines():
-                            if "epson" in _line.lower() and "IPv4" in _line and "=" in _line:
+                            if PRINTER_VENDOR_KEYWORD in _line.lower() and "IPv4" in _line and "=" in _line:
                                 _parts = _line.split(";")
                                 if len(_parts) >= 8:
                                     snmp_ip = _parts[7]
@@ -2719,80 +3360,88 @@ class StatusBar(QWidget):
                 except Exception:
                     self.ink_warning_dot.setVisible(False)
             else:
-                self.printer_label.setText("Yazıcı bulunamadı")
+                self.printer_label.setText(_("Yazıcı bulunamadı"))
                 self.conn_label.setText("")
         except Exception:
-            self.printer_label.setText("CUPS bağlantı hatası")
+            self.printer_label.setText(_("CUPS bağlantı hatası"))
             self.conn_label.setText("")
 
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("ET-2920 — Kontrol Paneli")
+        self.setWindowTitle(_("ET-2920 — Kontrol Paneli"))
         self.setMinimumSize(820, 540)
         self.resize(920, 600)
+        self._palette = None
         self._build()
 
     def _build(self):
         central = QWidget()
         central.setObjectName("central")
+        central.setStyleSheet(f"QWidget#central {{ background: {BG_APP}; }}")
         self.setCentralWidget(central)
 
         root = QVBoxLayout(central)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # ── Top header bar (Epson Smart Panel dark blue) ──
+        # ── Üst çubuk ──
         header = QWidget()
-        header.setFixedHeight(56)
-        header.setStyleSheet(f"background: {EPSON_BLUE};")
+        header.setObjectName("topBar")
+        header.setFixedHeight(52)
+        header.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        header.setStyleSheet(f"""
+            QWidget#topBar {{ background: {BG_SURFACE}; border-bottom: 1px solid {LINE}; }}
+            QWidget#topBar QLabel {{ background: transparent; }}
+        """)
         header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(20, 0, 20, 0)
+        header_layout.setContentsMargins(20, 0, 16, 0)
+        header_layout.setSpacing(10)
 
-        logo_title = QLabel("ET-2920")
-        logo_title.setStyleSheet("color: white; font-size: 16px; font-weight: 800; letter-spacing: 3px;")
-        logo_model = QLabel("ET-2920")
-        logo_model.setStyleSheet("color: rgba(255,255,255,0.65); font-size: 11px; letter-spacing: 1px; margin-left: 8px;")
-
-        header_layout.addWidget(logo_title)
-        header_layout.addWidget(logo_model)
+        wordmark = QLabel("ET-2920")
+        wordmark.setStyleSheet(f"color: {FG}; font-size: 15px; font-weight: 700; letter-spacing: 0.5px;")
+        subtitle = QLabel(_("Kontrol Paneli"))
+        subtitle.setStyleSheet(f"color: {FG_MUTED}; font-size: 13px;")
+        header_layout.addWidget(wordmark)
+        header_layout.addWidget(subtitle)
         header_layout.addStretch()
+
+        header_layout.addWidget(self._build_lang_switch())
+
+        self.cmd_btn = Button(_("⌘K  Komutlar"), variant="outline", accent=ACCENT)
+        self.cmd_btn.setFixedHeight(28)
+        self.cmd_btn.setMinimumHeight(28)
+        self.cmd_btn.clicked.connect(self._open_palette)
+        header_layout.addWidget(self.cmd_btn)
         root.addWidget(header)
 
-        # ── Main content area ──
+        # ── İçerik ──
         content = QHBoxLayout()
         content.setSpacing(0)
         content.setContentsMargins(0, 0, 0, 0)
 
-        # ── Left tile navigation panel ──
-        nav_panel = QWidget()
-        nav_panel.setFixedWidth(110)
-        nav_panel.setStyleSheet("background: #FFFFFF; border-right: 1px solid rgba(0,0,0,0.08);")
-        nav_layout = QVBoxLayout(nav_panel)
-        nav_layout.setContentsMargins(8, 16, 8, 16)
-        nav_layout.setSpacing(10)
-
-        self.nav_buttons = []
-        nav_items = [
-            ("▷", "Yazdır", 0, TILE_PRINT),
-            ("◎", "Tara", 1, TILE_SCAN),
-            ("◈", "Kopyala", 2, TILE_COPY),
-            ("⚙", "Bakım", 3, TILE_MAINT),
-        ]
-
-        for icon, label, idx, color in nav_items:
-            btn = NavButton(icon, label, color)
-            btn.clicked.connect(lambda _, i=idx: self._switch_page(i))
-            nav_layout.addWidget(btn)
-            self.nav_buttons.append(btn)
-
+        nav_wrap = QWidget()
+        nav_wrap.setObjectName("navWrap")
+        nav_wrap.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        nav_wrap.setStyleSheet(
+            f"QWidget#navWrap {{ background: {BG_SURFACE}; border-right: 1px solid {LINE}; }}")
+        nav_layout = QVBoxLayout(nav_wrap)
+        nav_layout.setContentsMargins(0, 8, 0, 8)
+        nav_layout.setSpacing(0)
+        self.nav = SidebarNav([
+            ("▷", _("Yazdır"), TILE_PRINT),
+            ("◎", _("Tara"), TILE_SCAN),
+            ("◈", _("Kopyala"), TILE_COPY),
+            ("⚙", _("Bakım"), TILE_MAINT),
+        ])
+        self.nav.currentChanged.connect(self._switch_page)
+        nav_layout.addWidget(self.nav)
         nav_layout.addStretch()
-        content.addWidget(nav_panel)
+        content.addWidget(nav_wrap)
 
-        # ── Stacked pages ──
         self.stack = QStackedWidget()
-        self.stack.setStyleSheet(f"background: {BG_DARK};")
+        self.stack.setStyleSheet(f"QStackedWidget {{ background: {BG_APP}; }}")
 
         self.print_page = PrintPage()
         self.scan_page = ScanPage()
@@ -2808,12 +3457,135 @@ class MainWindow(QMainWindow):
         root.addLayout(content)
         root.addWidget(StatusBar())
 
+        install_shortcut(self, "Ctrl+K", self._open_palette)
         self._switch_page(0)
 
     def _switch_page(self, index):
+        if self.nav.current() != index:
+            self.nav.setCurrent(index)
+        if self.stack.currentIndex() == index and self.stack.currentWidget() is not None \
+                and getattr(self, "_page_shown", False):
+            return
+        self._page_shown = True
         self.stack.setCurrentIndex(index)
-        for i, btn in enumerate(self.nav_buttons):
-            btn.setActive(i == index)
+        self._fade_in(self.stack.currentWidget())
+
+    def _fade_in(self, page):
+        if page is None:
+            return
+        try:
+            eff = QGraphicsOpacityEffect(page)
+            page.setGraphicsEffect(eff)
+            anim = QPropertyAnimation(eff, b"opacity", page)
+            anim.setDuration(150)
+            anim.setStartValue(0.0)
+            anim.setEndValue(1.0)
+            anim.setEasingCurve(ease_out())
+            anim.finished.connect(lambda: page.setGraphicsEffect(None))
+            anim.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+        except Exception:
+            pass
+
+    def _commands(self):
+        cmds = []
+        pages = [("▷", _("Yazdır"), 0), ("◎", _("Tara"), 1), ("◈", _("Kopyala"), 2), ("⚙", _("Bakım"), 3)]
+        for icon, name, idx in pages:
+            cmds.append((icon, _("{name} sayfasına git", name=name), _("Sayfa"),
+                         lambda i=idx: self._switch_page(i)))
+
+        def go_and(page_idx, fn):
+            def run():
+                self._switch_page(page_idx)
+                fn()
+            return run
+
+        sel = getattr(self.print_page, "_select_file", None)
+        if callable(sel):
+            cmds.append(("▷", _("Yazdırmak için dosya seç"), _("Yazdır"), go_and(0, sel)))
+        refresh = getattr(self.print_page, "_load_printers", None)
+        if callable(refresh):
+            cmds.append(("↻", _("Yazıcı listesini yenile"), _("Yazdır"), go_and(0, refresh)))
+        mp = self.maintenance_page
+        for attr, title in (("nozzle_btn", _("Nozul testi yazdır")),
+                            ("clean_btn", _("Baş temizlemeyi başlat")),
+                            ("align_btn", _("Hizalama sayfası yazdır"))):
+            btn = getattr(mp, attr, None)
+            if btn is not None and hasattr(btn, "click"):
+                cmds.append(("⚙", title, _("Bakım"), go_and(3, btn.click)))
+        other = "en" if LANG == "tr" else "tr"
+        lang_title = (_("Dili değiştir: English") if other == "en"
+                      else _("Switch language: Türkçe"))
+        cmds.append(("🌐", lang_title, _("Dil"),
+                     lambda c=other: self._request_language(c)))
+        return cmds
+
+    # ── Dil değiştirme ──
+    def _build_lang_switch(self):
+        wrap = QFrame()
+        wrap.setObjectName("langSwitch")
+        wrap.setFixedHeight(28)
+        wrap.setStyleSheet(
+            f"QFrame#langSwitch {{ background: transparent; border: 1px solid {LINE};"
+            f" border-radius: {RADIUS_MD}px; }}")
+        lay = QHBoxLayout(wrap)
+        lay.setContentsMargins(2, 2, 2, 2)
+        lay.setSpacing(0)
+        self._lang_btns = {}
+        for code, label in (("tr", "TR"), ("en", "EN")):
+            b = QPushButton(label)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setFixedSize(34, 22)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.clicked.connect(lambda _checked=False, c=code: self._request_language(c))
+            lay.addWidget(b)
+            self._lang_btns[code] = b
+        self._refresh_lang_switch()
+        return wrap
+
+    def _refresh_lang_switch(self):
+        for code, b in self._lang_btns.items():
+            if code == LANG:
+                b.setStyleSheet(
+                    f"QPushButton {{ background: {BG_MUTED}; color: {FG}; border: none;"
+                    f" border-radius: {RADIUS_SM}px; font-size: 12px; font-weight: 700; }}")
+            else:
+                b.setStyleSheet(
+                    f"QPushButton {{ background: transparent; color: {FG_MUTED}; border: none;"
+                    f" border-radius: {RADIUS_SM}px; font-size: 12px; font-weight: 600; }}"
+                    f"QPushButton:hover {{ color: {FG}; }}")
+
+    def _request_language(self, code):
+        if code == LANG:
+            self._refresh_lang_switch()
+            return
+        ans = QMessageBox.question(
+            self, _("Dil değiştirildi"),
+            _("Uygulama yeniden başlatılsın mı? Taranan kaydedilmemiş sayfalar kaybolur."),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No)
+        if ans != QMessageBox.StandardButton.Yes:
+            self._refresh_lang_switch()
+            return
+        set_language(code)
+        self._restart_app()
+
+    def _restart_app(self):
+        try:
+            os.execv(sys.executable, [sys.executable] + sys.argv)
+        except OSError as ex:
+            try:
+                subprocess.Popen([sys.executable] + sys.argv)
+                QApplication.quit()
+            except Exception:
+                show_toast(self, _("Dil değiştirilemedi: {err}", err=ex), "error")
+
+    def _open_palette(self):
+        try:
+            pal = CommandPalette(self, self._commands())
+            self._palette = pal
+            pal.open_palette()
+        except Exception as ex:
+            print(f"[palette] hata: {ex}")
 
 
 class MaintenanceWorker(QThread):
@@ -2832,23 +3604,23 @@ class MaintenanceWorker(QThread):
                     capture_output=True, text=True, timeout=30
                 )
                 ok = result.returncode == 0
-                msg = "Nozzle kontrol sayfası yazdırıldı." if ok else f"Hata: {result.stderr}"
+                msg = _("Nozzle kontrol sayfası yazdırıldı.") if ok else _("Hata: {err}", err=result.stderr)
             elif self.operation == "head_clean":
                 if CUPS_AVAILABLE:
                     conn = cups.Connection()
                     conn.printTestPage(self.printer_name)
-                    ok, msg = True, "Kafa temizleme işlemi başlatıldı."
+                    ok, msg = True, _("Kafa temizleme işlemi başlatıldı.")
                 else:
-                    ok, msg = False, "CUPS kullanılamıyor."
+                    ok, msg = False, _("CUPS kullanılamıyor.")
             elif self.operation == "head_align":
                 result = subprocess.run(
                     ["lp", "-d", self.printer_name, "/usr/share/cups/data/testprint"],
                     capture_output=True, text=True, timeout=30
                 )
                 ok = result.returncode == 0
-                msg = "Hizalama sayfası yazdırıldı. Çıktıya göre hizalama değerini giriniz." if ok else f"Hata: {result.stderr}"
+                msg = _("Hizalama sayfası yazdırıldı. Çıktıya göre hizalama değerini giriniz.") if ok else _("Hata: {err}", err=result.stderr)
             else:
-                ok, msg = False, "Bilinmeyen işlem."
+                ok, msg = False, _("Bilinmeyen işlem.")
             self.result.emit(ok, msg)
         except Exception as e:
             self.result.emit(False, str(e))
@@ -2860,7 +3632,28 @@ class MaintenancePage(QWidget):
         self._worker = None
         self._build()
 
+    def _make_card(self, title_text, desc_text, btn, warn_text=None):
+        c = card()
+        inner = QVBoxLayout(c)
+        inner.setContentsMargins(16, 14, 16, 14)
+        inner.setSpacing(6)
+        t = QLabel(title_text)
+        t.setStyleSheet(f"color: {FG}; font-size: 13px; font-weight: 600; border: none; background: transparent;")
+        inner.addWidget(t)
+        d = QLabel(desc_text)
+        d.setStyleSheet(f"color: {FG_MUTED}; font-size: 12px; border: none; background: transparent;")
+        d.setWordWrap(True)
+        inner.addWidget(d)
+        if warn_text:
+            w = QLabel(warn_text)
+            w.setStyleSheet(f"color: {_K_WARN}; font-size: 12px; border: none; background: transparent;")
+            inner.addWidget(w)
+        inner.addSpacing(4)
+        inner.addWidget(btn, alignment=Qt.AlignmentFlag.AlignLeft)
+        return c
+
     def _build(self):
+        self.setStyleSheet(f"MaintenancePage {{ background: {BG_APP}; }}")
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
@@ -2871,133 +3664,59 @@ class MaintenancePage(QWidget):
         outer.addWidget(scroll)
 
         container = QWidget()
+        container.setObjectName("maintContainer")
+        container.setStyleSheet("QWidget#maintContainer { background: transparent; }")
         scroll.setWidget(container)
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(16, 14, 16, 10)
-        layout.setSpacing(10)
+        layout.setContentsMargins(24, 20, 24, 16)
+        layout.setSpacing(12)
 
         title_row = QHBoxLayout()
-        title_row.setSpacing(8)
+        title_row.setSpacing(10)
         title_row.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        title = QLabel("Yazıcı Bakımı")
+        title = QLabel(_("Yazıcı Bakımı"))
         title.setObjectName("title")
         title_row.addWidget(title)
         badge = QLabel("MAINT")
         badge.setStyleSheet(f"""
-            background: {TILE_MAINT}; color: white; font-size: 9px;
-            font-weight: 700; border-radius: 4px; padding: 2px 7px;
+            background: {tint(TILE_MAINT, 0.12)}; color: {TILE_MAINT}; font-size: 10px;
+            font-weight: 700; border-radius: 9px; padding: 2px 9px;
             letter-spacing: 1px;
         """)
         title_row.addWidget(badge)
         title_row.addStretch()
         layout.addLayout(title_row)
 
-        desc = QLabel("Yazıcı kafasını temizleyin, hizalayın ve test edin.")
+        desc = QLabel(_("Yazıcı kafasını temizleyin, hizalayın ve test edin."))
         desc.setObjectName("subtitle")
         layout.addWidget(desc)
 
-        # Nozzle check card
-        nozzle_card = QFrame()
-        nozzle_card.setStyleSheet(f"""
-            QFrame {{ background: {BG_CARD}; border-radius: 12px;
-                     border: 1px solid {BORDER}; border-left: 3px solid {TILE_MAINT}; }}
-        """)
-        nozzle_inner = QVBoxLayout(nozzle_card)
-        nozzle_inner.setContentsMargins(12, 14, 12, 14)
-        nozzle_inner.setSpacing(6)
-
-        nozzle_title = QLabel("Nozzle Kontrolü")
-        nozzle_title.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 13px; font-weight: 600;")
-        nozzle_inner.addWidget(nozzle_title)
-
-        nozzle_desc = QLabel("Yazıcı kafasının tıkalı olup olmadığını kontrol eder. Test sayfası yazdırır.")
-        nozzle_desc.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 11px;")
-        nozzle_desc.setWordWrap(True)
-        nozzle_inner.addWidget(nozzle_desc)
-
-        self.nozzle_btn = QPushButton("Nozzle Kontrol Sayfası Yazdır")
-        self.nozzle_btn.setFixedHeight(30)
-        self.nozzle_btn.setStyleSheet(f"""
-            QPushButton {{ background: {TILE_MAINT}; color: white; border: none;
-                border-radius: 6px; padding: 4px 14px; font-size: 12px; font-weight: 700; }}
-            QPushButton:hover {{ background: #C0392B; }}
-            QPushButton:disabled {{ background: #CCCCCC; color: #888888; }}
-        """)
+        self.nozzle_btn = Button(_("Nozzle Kontrol Sayfası Yazdır"), variant="primary", accent=TILE_MAINT)
         self.nozzle_btn.clicked.connect(lambda: self._run_operation("nozzle_check"))
-        nozzle_inner.addWidget(self.nozzle_btn, alignment=Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(nozzle_card)
+        layout.addWidget(self._make_card(
+            _("Nozzle Kontrolü"),
+            _("Yazıcı kafasının tıkalı olup olmadığını kontrol eder. Test sayfası yazdırır."),
+            self.nozzle_btn))
 
-        # Head clean card
-        clean_card = QFrame()
-        clean_card.setStyleSheet(f"""
-            QFrame {{ background: {BG_CARD}; border-radius: 12px;
-                     border: 1px solid {BORDER}; border-left: 3px solid #EF4444; }}
-        """)
-        clean_inner = QVBoxLayout(clean_card)
-        clean_inner.setContentsMargins(12, 14, 12, 14)
-        clean_inner.setSpacing(6)
-
-        clean_title = QLabel("Kafa Temizleme")
-        clean_title.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 13px; font-weight: 600;")
-        clean_inner.addWidget(clean_title)
-
-        clean_desc = QLabel("Tıkalı kafa memelerini temizler. Mürekkep tüketir, gerektiğinde kullanın.")
-        clean_desc.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 11px;")
-        clean_desc.setWordWrap(True)
-        clean_inner.addWidget(clean_desc)
-
-        warn_lbl = QLabel("⚠ Bu işlem mürekkep tüketir.")
-        warn_lbl.setStyleSheet("color: #FFC107; font-size: 11px;")
-        clean_inner.addWidget(warn_lbl)
-
-        self.clean_btn = QPushButton("Kafa Temizlemeyi Başlat")
-        self.clean_btn.setFixedHeight(30)
-        self.clean_btn.setObjectName("dangerBtn")
+        self.clean_btn = Button(_("Kafa Temizlemeyi Başlat"), variant="outline", accent=TILE_MAINT)
         self.clean_btn.clicked.connect(lambda: self._run_operation("head_clean"))
-        clean_inner.addWidget(self.clean_btn, alignment=Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(clean_card)
+        layout.addWidget(self._make_card(
+            _("Kafa Temizleme"),
+            _("Tıkalı kafa memelerini temizler. Mürekkep tüketir, gerektiğinde kullanın."),
+            self.clean_btn, warn_text=_("⚠ Bu işlem mürekkep tüketir.")))
 
-        # Head align card
-        align_card = QFrame()
-        align_card.setStyleSheet(f"""
-            QFrame {{ background: {BG_CARD}; border-radius: 12px;
-                     border: 1px solid {BORDER}; border-left: 3px solid #10B981; }}
-        """)
-        align_inner = QVBoxLayout(align_card)
-        align_inner.setContentsMargins(12, 14, 12, 14)
-        align_inner.setSpacing(6)
-
-        align_title = QLabel("Kafa Hizalama")
-        align_title.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 13px; font-weight: 600;")
-        align_inner.addWidget(align_title)
-
-        align_desc = QLabel("Çift çizgi veya bulanık baskı sorunlarını giderir. Test sayfası yazdırıp hizalama değerini girersiniz.")
-        align_desc.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 11px;")
-        align_desc.setWordWrap(True)
-        align_inner.addWidget(align_desc)
-
-        self.align_btn = QPushButton("Hizalama Sayfası Yazdır")
-        self.align_btn.setFixedHeight(30)
-        self.align_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: #059669;
-                color: white; border: none; border-radius: 8px;
-                padding: 8px 20px; font-size: 12px; font-weight: 700;
-            }}
-            QPushButton:hover {{
-                background: #10B981;
-            }}
-            QPushButton:disabled {{ background: {BG_LIGHT}; color: {TEXT_SECONDARY}; }}
-        """)
+        self.align_btn = Button(_("Hizalama Sayfası Yazdır"), variant="outline", accent=TILE_MAINT)
         self.align_btn.clicked.connect(lambda: self._run_operation("head_align"))
-        align_inner.addWidget(self.align_btn, alignment=Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(align_card)
+        layout.addWidget(self._make_card(
+            _("Kafa Hizalama"),
+            _("Çift çizgi veya bulanık baskı sorunlarını giderir. Test sayfası yazdırıp hizalama değerini girersiniz."),
+            self.align_btn))
 
         layout.addStretch()
 
-        # Status label (fixed at bottom)
+        # Durum etiketi (alt kısım); bildirimler toast ile de gösterilir
         self.status_lbl = QLabel("")
-        self.status_lbl.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 12px; padding: 8px 0;")
+        self.status_lbl.setStyleSheet(f"color: {FG_MUTED}; font-size: 12px; padding: 8px 24px;")
         self.status_lbl.setWordWrap(True)
         outer.addWidget(self.status_lbl)
 
@@ -3007,8 +3726,8 @@ class MaintenancePage(QWidget):
         try:
             conn = cups.Connection()
             printers = conn.getPrinters()
-            epson = [p for p in printers if "epson" in p.lower() or "ET" in p]
-            return epson[0] if epson else (list(printers.keys())[0] if printers else None)
+            vendor_printers = [p for p in printers if PRINTER_VENDOR_KEYWORD in p.lower() or "ET" in p]
+            return vendor_printers[0] if vendor_printers else (list(printers.keys())[0] if printers else None)
         except Exception:
             return None
 
@@ -3020,13 +3739,13 @@ class MaintenancePage(QWidget):
     def _run_operation(self, operation: str):
         printer = self._get_printer_name()
         if not printer:
-            self.status_lbl.setText("Yazıcı bulunamadı.")
-            self.status_lbl.setStyleSheet(f"color: {DANGER}; font-size: 12px; padding: 8px 0;")
+            self.status_lbl.setText("")
+            show_toast(self, _("Yazıcı bulunamadı."), "error")
             return
 
         self._set_buttons_enabled(False)
-        self.status_lbl.setText("İşlem çalışıyor...")
-        self.status_lbl.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 12px; padding: 8px 0;")
+        self.status_lbl.setText(_("İşlem çalışıyor..."))
+        self.status_lbl.setStyleSheet(f"color: {FG_MUTED}; font-size: 12px; padding: 8px 24px;")
 
         self._worker = MaintenanceWorker(operation, printer)
         self._worker.result.connect(self._on_result)
@@ -3034,9 +3753,8 @@ class MaintenancePage(QWidget):
 
     def _on_result(self, ok: bool, msg: str):
         self._set_buttons_enabled(True)
-        color = SUCCESS if ok else DANGER
-        self.status_lbl.setText(msg)
-        self.status_lbl.setStyleSheet(f"color: {color}; font-size: 12px; padding: 8px 0;")
+        self.status_lbl.setText("")
+        show_toast(self, msg, "success" if ok else "error")
 
 
 class InstallWorker(QThread):
@@ -3044,7 +3762,7 @@ class InstallWorker(QThread):
     finished = pyqtSignal(bool)
 
     def run(self):
-        self.log.emit("python-sane kuruluyor...")
+        self.log.emit(_("python-sane kuruluyor..."))
         try:
             proc = subprocess.Popen(
                 ["pkexec", "pacman", "-S", "--noconfirm", "python-sane"],
@@ -3057,7 +3775,7 @@ class InstallWorker(QThread):
                 self.finished.emit(True)
             else:
                 # fallback: paru
-                self.log.emit("paru ile deneniyor...")
+                self.log.emit(_("paru ile deneniyor..."))
                 proc2 = subprocess.Popen(
                     ["paru", "-S", "--noconfirm", "python-sane"],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
@@ -3067,7 +3785,7 @@ class InstallWorker(QThread):
                 proc2.wait()
                 self.finished.emit(proc2.returncode == 0)
         except Exception as e:
-            self.log.emit(f"Hata: {e}")
+            self.log.emit(_("Hata: {err}", err=e))
             self.finished.emit(False)
 
 
@@ -3079,31 +3797,47 @@ class SetupScreen(QWidget):
         self._build()
 
     def _build(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(60, 60, 60, 60)
-        layout.setSpacing(24)
-        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setObjectName("setupScreen")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet(f"QWidget#setupScreen {{ background: {BG_APP}; }}")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(40, 40, 40, 40)
+        outer.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        panel = QFrame()
+        panel.setObjectName("setupCard")
+        panel.setMaximumWidth(520)
+        panel.setStyleSheet(f"""
+            QFrame#setupCard {{
+                background: {BG_SURFACE}; border: 1px solid {LINE};
+                border-radius: {RADIUS_LG}px;
+            }}
+            QFrame#setupCard QLabel {{ background: transparent; border: none; }}
+        """)
+        outer.addWidget(panel)
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(32, 32, 32, 28)
+        layout.setSpacing(16)
 
         icon = QLabel("◈")
         icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        icon.setStyleSheet(f"color: {ACCENT}; font-size: 56px;")
+        icon.setStyleSheet(f"color: {ACCENT}; font-size: 44px;")
         layout.addWidget(icon)
 
-        title = QLabel("ET-2920 Tool")
+        title = QLabel("ET-2920")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title.setObjectName("title")
-        title.setStyleSheet(f"font-size: 28px; font-weight: bold; color: {TEXT_PRIMARY};")
+        title.setStyleSheet(f"font-size: 18px; font-weight: 700; color: {FG};")
         layout.addWidget(title)
 
-        desc = QLabel("Tarama özelliği için <b>python-sane</b> paketi gerekiyor.\nŞimdi kurmak ister misiniz?")
+        desc = QLabel(_("Tarama özelliği için <b>python-sane</b> paketi gerekiyor.\nŞimdi kurmak ister misiniz?"))
         desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        desc.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 14px; line-height: 1.6;")
+        desc.setStyleSheet(f"color: {FG_MUTED}; font-size: 13px;")
         desc.setWordWrap(True)
         layout.addWidget(desc)
 
         self.log_label = QLabel("")
         self.log_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.log_label.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 11px; font-family: monospace;")
+        self.log_label.setStyleSheet(f"color: {FG_MUTED}; font-size: 11px; font-family: monospace;")
         self.log_label.setWordWrap(True)
         self.log_label.setVisible(False)
         layout.addWidget(self.log_label)
@@ -3117,17 +3851,13 @@ class SetupScreen(QWidget):
         btn_row = QHBoxLayout()
         btn_row.setSpacing(12)
 
-        self.skip_btn = QPushButton("Atla (Tarama olmadan devam et)")
-        self.skip_btn.setObjectName("secondaryBtn")
-        self.skip_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.skip_btn = Button(_("Atla (Tarama olmadan devam et)"), variant="outline")
         self.skip_btn.clicked.connect(self.done.emit)
         btn_row.addWidget(self.skip_btn)
 
-        self.install_btn = QPushButton("↓  Kur ve Devam Et")
-        self.install_btn.setObjectName("primaryBtn")
-        self.install_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.install_btn = Button(_("↓  Kur ve Devam Et"), variant="primary")
         self.install_btn.clicked.connect(self._install)
-        self.install_btn.setMinimumWidth(200)
+        self.install_btn.setMinimumWidth(180)
         btn_row.addWidget(self.install_btn)
 
         layout.addLayout(btn_row)
@@ -3152,15 +3882,615 @@ class SetupScreen(QWidget):
                 import sane as _sane
                 importlib.reload(_sane)
                 SANE_AVAILABLE = True
-                self.log_label.setText("✓Kurulum tamamlandı!")
-                self.log_label.setStyleSheet(f"color: {SUCCESS}; font-size: 13px;")
+                self.log_label.setText(_("✓Kurulum tamamlandı!"))
+                self.log_label.setStyleSheet(f"color: {SUCCESS}; font-size: 12px; font-family: monospace;")
             except ImportError:
                 pass
             QTimer.singleShot(1000, self.done.emit)
         else:
-            self.log_label.setText("✗Kurulum başarısız. Atla'ya basarak devam edebilirsiniz.")
+            self.log_label.setText(_("✗Kurulum başarısız. Atla'ya basarak devam edebilirsiniz."))
             self.log_label.setStyleSheet(f"color: {DANGER}; font-size: 12px;")
             self.skip_btn.setEnabled(True)
+
+
+# ═══════════════════════════════════════════════════════════════════
+#  Yeni bileşenler: AnimatedNumber, ShimmerBar, Toast, CommandPalette
+# ═══════════════════════════════════════════════════════════════════
+import html as _k_html
+from PyQt6.QtCore import (Qt, QEasingCurve, QEvent, QElapsedTimer, QObject, QPoint,
+                          QPointF, QPropertyAnimation, QRect, QRectF, QSize, QTimer,
+                          QVariantAnimation)
+from PyQt6.QtGui import (QColor, QFont, QFontMetrics, QKeySequence, QLinearGradient,
+                         QPainter, QPainterPath, QShortcut)
+from PyQt6.QtWidgets import (QDialog, QFrame, QGraphicsDropShadowEffect,
+                             QGraphicsOpacityEffect, QHBoxLayout, QLabel, QLineEdit,
+                             QListWidget, QListWidgetItem, QVBoxLayout, QWidget)
+
+_K_BG = "#FFFFFF"
+_K_MUTED = "#F4F4F5"
+_K_FG = "#09090B"
+_K_FG_MUTED = "#71717A"
+_K_LINE = "#E4E4E7"
+_K_LINE_STRONG = "#D4D4D8"
+_K_SUCCESS = "#16A34A"
+_K_ERROR = "#E5484D"
+_K_WARN = "#D97706"
+_K_INFO = "#2563EB"
+
+
+def _k_ease_out():
+    """cubic-bezier(0.23, 1, 0.32, 1)"""
+    c = QEasingCurve(QEasingCurve.Type.BezierSpline)
+    c.addCubicBezierSegment(QPointF(0.23, 1.0), QPointF(0.32, 1.0), QPointF(1.0, 1.0))
+    return c
+
+
+# ── AnimatedNumber (NumberFlow) ─────────────────────────────────────
+class AnimatedNumber(QWidget):
+    DURATION = 250
+
+    def __init__(self, value=0, parent=None):
+        super().__init__(parent)
+        self._value = int(value)
+        self._old = str(self._value)
+        self._new = str(self._value)
+        self._dir = 1
+        self._t = 1.0
+        self._px = 14
+        self._color = QColor(_K_FG)
+        self._suffix = ""
+        self._align = Qt.AlignmentFlag.AlignCenter
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(self.DURATION)
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.setEasingCurve(_k_ease_out())
+        self._anim.valueChanged.connect(self._on_tick)
+        self._anim.finished.connect(self._on_done)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+    # -- API
+    def value(self):
+        return self._value
+
+    def setValue(self, v):
+        v = int(v)
+        if v == self._value:
+            return
+        if self._anim.state() == QVariantAnimation.State.Running:
+            self._anim.stop()
+        self._old = str(self._value)
+        self._new = str(v)
+        self._dir = 1 if v > self._value else -1
+        self._value = v
+        self._t = 0.0
+        self._anim.start()
+        self.updateGeometry()
+
+    def setAlignment(self, a):
+        self._align = a
+        self.update()
+
+    def setPixelSize(self, px):
+        self._px = int(px)
+        self.updateGeometry()
+        self.update()
+
+    def setColor(self, c):
+        self._color = QColor(c)
+        self.update()
+
+    def setSuffix(self, s):
+        self._suffix = s or ""
+        self.updateGeometry()
+        self.update()
+
+    # -- internals
+    def _font(self):
+        f = QFont(self.font())
+        f.setPixelSize(self._px)
+        return f
+
+    def _digit_w(self, fm):
+        return max(fm.horizontalAdvance(str(d)) for d in range(10))
+
+    def _on_tick(self, v):
+        self._t = float(v)
+        self.update()
+
+    def _on_done(self):
+        self._t = 1.0
+        self._old = self._new
+        self.update()
+
+    def _cell_w(self, i, n_old, n_new, dw, t):
+        if i >= n_new:
+            return dw * (1.0 - t)
+        if i >= n_old:
+            return dw * t
+        return dw
+
+    def _content_width(self, fm):
+        dw = self._digit_w(fm)
+        n_old, n_new = len(self._old), len(self._new)
+        n = max(n_old, n_new)
+        w = sum(self._cell_w(i, n_old, n_new, dw, self._t) for i in range(n))
+        return w + fm.horizontalAdvance(self._suffix)
+
+    def sizeHint(self):
+        fm = QFontMetrics(self._font())
+        n = max(len(self._old), len(self._new))
+        return QSize(int(self._digit_w(fm) * n + fm.horizontalAdvance(self._suffix)) + 2,
+                     fm.height() + 2)
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        font = self._font()
+        p.setFont(font)
+        fm = QFontMetrics(font)
+        dw = self._digit_w(fm)
+        n_old, n_new = len(self._old), len(self._new)
+        n = max(n_old, n_new)
+        t = self._t
+        widths = [self._cell_w(i, n_old, n_new, dw, t) for i in range(n)]  # i = sağdan
+        total = sum(widths) + fm.horizontalAdvance(self._suffix)
+        if self._align & Qt.AlignmentFlag.AlignLeft:
+            x = 0.0
+        elif self._align & Qt.AlignmentFlag.AlignRight:
+            x = self.width() - total
+        else:
+            x = (self.width() - total) / 2.0
+        h = self.height()
+        base = (h - fm.height()) / 2.0 + fm.ascent()
+        travel = fm.height() * 0.8
+        p.setClipRect(self.rect())
+        for i in range(n - 1, -1, -1):
+            w = widths[i]
+            oc = self._old[-1 - i] if i < n_old else None
+            nc = self._new[-1 - i] if i < n_new else None
+            cell = QRectF(x, 0, w, h)
+            if t >= 1.0 or oc == nc:
+                ch = nc if nc is not None else oc
+                if ch is not None:
+                    self._draw_char(p, fm, ch, cell, base, 0.0, 1.0, dw)
+            else:
+                if oc is not None:
+                    self._draw_char(p, fm, oc, cell, base, -self._dir * t * travel, 1.0 - t, dw)
+                if nc is not None:
+                    self._draw_char(p, fm, nc, cell, base, self._dir * (1.0 - t) * travel, t, dw)
+            x += w
+        c = QColor(self._color)
+        p.setOpacity(1.0)
+        p.setPen(c)
+        p.drawText(QPointF(x, base), self._suffix)
+        p.end()
+
+    def _draw_char(self, p, fm, ch, cell, base, dy, alpha, dw):
+        p.setOpacity(max(0.0, min(1.0, alpha)))
+        p.setPen(self._color)
+        cx = cell.right() - dw + (dw - fm.horizontalAdvance(ch)) / 2.0
+        p.drawText(QPointF(cx, base + dy), ch)
+
+
+# ── ShimmerBar (yükleme iskeleti) ───────────────────────────────────
+class ShimmerBar(QWidget):
+    def __init__(self, radius=6, parent=None):
+        super().__init__(parent)
+        self._radius = radius
+        self._pos = 0.0
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(1200)
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.setEasingCurve(QEasingCurve.Type.Linear)
+        self._anim.setLoopCount(-1)
+        self._anim.valueChanged.connect(self._on_tick)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+    def start(self):
+        if self._anim.state() != QVariantAnimation.State.Running:
+            self._anim.start()
+
+    def stop(self):
+        self._anim.stop()
+        self._pos = 0.0
+        self.update()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.start()
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        self.stop()
+
+    def _on_tick(self, v):
+        self._pos = float(v)
+        self.update()
+
+    def sizeHint(self):
+        return QSize(120, 12)
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(0, 0, w, h), self._radius, self._radius)
+        p.fillPath(path, QColor(_K_MUTED))
+        if self._anim.state() == QVariantAnimation.State.Running:
+            band = max(60.0, w * 0.5)
+            x0 = -band + self._pos * (w + band)
+            g = QLinearGradient(x0, 0, x0 + band, 0)
+            clear = QColor(255, 255, 255, 0)
+            mid = QColor(255, 255, 255, 190)
+            g.setColorAt(0.0, clear)
+            g.setColorAt(0.5, mid)
+            g.setColorAt(1.0, clear)
+            p.setClipPath(path)
+            p.fillRect(QRectF(x0, 0, band, h), g)
+        p.end()
+
+
+# ── Toast (Sonner) ──────────────────────────────────────────────────
+_K_TOAST_W = 320
+_K_TOAST_MARGIN = 16
+_K_TOAST_GAP = 8
+_K_TOAST_MAX = 3
+_K_TOAST_KINDS = {
+    "info": ("i", _K_INFO),
+    "success": ("✓", _K_SUCCESS),
+    "error": ("✗", _K_ERROR),
+    "warning": ("!", _K_WARN),
+}
+
+
+class Toast(QFrame):
+    def __init__(self, host, window, message, kind="info", description="", duration_ms=4000):
+        super().__init__(window)
+        self._host = host
+        self._closing = False
+        self._remaining = max(500, int(duration_ms))
+        self._elapsed = QElapsedTimer()
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self.dismiss)
+        self._pos_anim = None
+        self._op_anim = None
+
+        glyph, color = _K_TOAST_KINDS.get(kind, _K_TOAST_KINDS["info"])
+        self.setFixedWidth(_K_TOAST_W)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(24)
+        shadow.setOffset(0, 6)
+        shadow.setColor(QColor(0, 0, 0, 28))
+        self.setGraphicsEffect(shadow)
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self._card = QFrame(self)
+        self._card.setObjectName("k_toast_card")
+        self._card.setStyleSheet(
+            f"QFrame#k_toast_card {{ background: {_K_BG}; border: 1px solid {_K_LINE};"
+            f" border-radius: 10px; }}")
+        self._opacity = QGraphicsOpacityEffect(self._card)
+        self._opacity.setOpacity(0.0)
+        self._card.setGraphicsEffect(self._opacity)
+        outer.addWidget(self._card)
+
+        row = QHBoxLayout(self._card)
+        row.setContentsMargins(16, 12, 16, 12)
+        row.setSpacing(10)
+        icon = QLabel(glyph)
+        icon.setFixedSize(16, 16)
+        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon.setStyleSheet(
+            f"background: {color}; color: #FFFFFF; border: none; border-radius: 8px;"
+            f" font-size: 10px; font-weight: 700;")
+        row.addWidget(icon, 0, Qt.AlignmentFlag.AlignTop)
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        title = QLabel(message)
+        title.setWordWrap(True)
+        title.setStyleSheet(
+            f"color: {_K_FG}; font-size: 13px; font-weight: 600; background: transparent; border: none;")
+        col.addWidget(title)
+        if description:
+            desc = QLabel(description)
+            desc.setWordWrap(True)
+            desc.setStyleSheet(
+                f"color: {_K_FG_MUTED}; font-size: 12px; background: transparent; border: none;")
+            col.addWidget(desc)
+        row.addLayout(col, 1)
+        for w in self._card.findChildren(QLabel):
+            w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.adjustSize()
+
+    # animasyon yardımcıları
+    def move_to(self, pt, duration=250):
+        if self._pos_anim is not None:
+            self._pos_anim.stop()
+        if duration <= 0:
+            self.move(pt)
+            return
+        a = QPropertyAnimation(self, b"pos", self)
+        a.setDuration(duration)
+        a.setStartValue(self.pos())
+        a.setEndValue(pt)
+        a.setEasingCurve(_k_ease_out())
+        a.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+        self._pos_anim = a
+
+    def _fade(self, end, duration, curve):
+        if self._op_anim is not None:
+            self._op_anim.stop()
+        a = QPropertyAnimation(self._opacity, b"opacity", self)
+        a.setDuration(duration)
+        a.setStartValue(self._opacity.opacity())
+        a.setEndValue(end)
+        a.setEasingCurve(curve)
+        a.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+        self._op_anim = a
+        return a
+
+    def appear(self, target):
+        self.move(QPoint(target.x(), target.y() + 16))
+        self.show()
+        self.raise_()
+        self.move_to(target, 400)
+        self._fade(1.0, 400, _k_ease_out())
+        self._start_timer()
+
+    def _start_timer(self):
+        self._elapsed.start()
+        self._timer.start(max(1, self._remaining))
+
+    def enterEvent(self, e):
+        if not self._closing and self._timer.isActive():
+            self._remaining = max(300, self._remaining - self._elapsed.elapsed())
+            self._timer.stop()
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        if not self._closing and not self._timer.isActive():
+            self._start_timer()
+        super().leaveEvent(e)
+
+    def mousePressEvent(self, e):
+        self.dismiss()
+
+    def dismiss(self):
+        if self._closing:
+            return
+        self._closing = True
+        self._timer.stop()
+        self._host.remove(self)
+        self.move_to(QPoint(self.x(), self.y() + 16), 200)
+        a = self._fade(0.0, 200, QEasingCurve(QEasingCurve.Type.OutQuad))
+        a.finished.connect(self.deleteLater)
+
+
+class _ToastHost(QObject):
+    def __init__(self, window):
+        super().__init__(window)
+        self._window = window
+        self._toasts = []
+        window.installEventFilter(self)
+
+    def eventFilter(self, obj, ev):
+        if obj is self._window and ev.type() in (QEvent.Type.Resize, QEvent.Type.Move):
+            self.relayout(animate=False)
+        return False
+
+    def _target(self, toast, bottom):
+        x = self._window.width() - _K_TOAST_MARGIN - toast.width()
+        return QPoint(x, bottom - toast.height())
+
+    def relayout(self, animate=True):
+        bottom = self._window.height() - _K_TOAST_MARGIN
+        for t in reversed(self._toasts):
+            pt = self._target(t, bottom)
+            t.move_to(pt, 250 if animate else 0)
+            bottom = pt.y() - _K_TOAST_GAP
+
+    def remove(self, toast):
+        if toast in self._toasts:
+            self._toasts.remove(toast)
+            self.relayout()
+
+    def push(self, toast):
+        while len(self._toasts) >= _K_TOAST_MAX:
+            self._toasts[0].dismiss()
+        toast.adjustSize()
+        bottom = self._window.height() - _K_TOAST_MARGIN
+        for t in reversed(self._toasts):
+            bottom -= t.height() + _K_TOAST_GAP
+        self._toasts.append(toast)
+        self.relayout()
+        toast.appear(self._target(toast, bottom))
+
+
+def show_toast(parent, message, kind="info", description="", duration_ms=4000):
+    if parent is None:
+        return None
+    try:
+        window = parent.window()
+        if window is None:
+            return None
+        host = window.findChild(_ToastHost, options=Qt.FindChildOption.FindDirectChildrenOnly)
+        if host is None:
+            host = _ToastHost(window)
+        toast = Toast(host, window, message, kind, description, duration_ms)
+        host.push(toast)
+        return toast
+    except Exception as ex:
+        print(f"[toast] hata: {ex}")
+        return None
+
+
+# ── CommandPalette (cmdk) ───────────────────────────────────────────
+class CommandPalette(QDialog):
+    ROW_H = 36
+    MAX_ROWS = 8
+
+    def __init__(self, parent, commands):
+        super().__init__(parent)
+        self._commands = list(commands)
+        self._visible = []
+        self.setWindowFlags(Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setFixedWidth(520)
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        frame = QFrame(self)
+        frame.setObjectName("k_pal_frame")
+        frame.setStyleSheet(
+            f"QFrame#k_pal_frame {{ background: {_K_BG}; border: 1px solid {_K_LINE};"
+            f" border-radius: 12px; }}")
+        root.addWidget(frame)
+        col = QVBoxLayout(frame)
+        col.setContentsMargins(1, 1, 1, 1)
+        col.setSpacing(0)
+
+        self._search = QLineEdit()
+        self._search.setPlaceholderText(_("Komut ara…"))
+        self._search.setFixedHeight(44)
+        self._search.setStyleSheet(
+            f"QLineEdit {{ background: transparent; border: none; border-bottom: 1px solid {_K_LINE};"
+            f" border-top-left-radius: 11px; border-top-right-radius: 11px; border-radius: 0;"
+            f" padding: 0 16px; font-size: 14px; color: {_K_FG}; }}")
+        self._search.textChanged.connect(self._refilter)
+        self._search.installEventFilter(self)
+        col.addWidget(self._search)
+
+        self._list = QListWidget()
+        self._list.setFrameShape(QFrame.Shape.NoFrame)
+        self._list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self._list.setStyleSheet(
+            f"QListWidget {{ background: transparent; border: none; outline: none; padding: 4px; }}"
+            f"QListWidget::item {{ background: transparent; border-radius: 6px; }}"
+            f"QListWidget::item:selected {{ background: {_K_MUTED}; }}")
+        self._list.itemClicked.connect(lambda it: self._run(self._list.row(it)))
+        col.addWidget(self._list)
+
+        self._empty = QLabel(_("Sonuç yok"))
+        self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._empty.setFixedHeight(60)
+        self._empty.setStyleSheet(
+            f"color: {_K_FG_MUTED}; font-size: 13px; background: transparent; border: none;")
+        col.addWidget(self._empty)
+
+        self._refilter("")
+
+    def open_palette(self):
+        self._search.clear()
+        self._refilter("")
+        win = self.parentWidget().window() if self.parentWidget() else None
+        if win is not None:
+            top_left = win.mapToGlobal(QPoint(0, 0))
+            x = top_left.x() + (win.width() - self.width()) // 2
+            y = top_left.y() + int(win.height() * 0.18)
+            self.move(x, y)
+        self.show()
+        self._search.setFocus()
+
+    def _refilter(self, text):
+        q = text.strip().lower()
+        self._visible = []
+        self._list.clear()
+        for cmd in self._commands:
+            icon, title, hint, _cb = cmd
+            if not q or q in f"{title} {hint}".lower():
+                self._visible.append(cmd)
+                self._add_row(icon, title, hint, q)
+        has = bool(self._visible)
+        self._list.setVisible(has)
+        self._empty.setVisible(not has)
+        if has:
+            self._list.setCurrentRow(0)
+            rows = min(len(self._visible), self.MAX_ROWS)
+            self._list.setFixedHeight(rows * self.ROW_H + 8)
+        self.adjustSize()
+
+    def _add_row(self, icon, title, hint, q):
+        item = QListWidgetItem()
+        item.setSizeHint(QSize(0, self.ROW_H))
+        self._list.addItem(item)
+        row = QWidget()
+        row.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        lay = QHBoxLayout(row)
+        lay.setContentsMargins(10, 0, 10, 0)
+        lay.setSpacing(10)
+        ic = QLabel(icon)
+        ic.setFixedWidth(20)
+        ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        ic.setStyleSheet(f"color: {_K_FG_MUTED}; font-size: 14px; background: transparent;")
+        lay.addWidget(ic)
+        tl = QLabel(self._highlight(title, q))
+        tl.setTextFormat(Qt.TextFormat.RichText)
+        tl.setStyleSheet(f"color: {_K_FG}; font-size: 13px; background: transparent;")
+        lay.addWidget(tl, 1)
+        hl = QLabel(hint)
+        hl.setStyleSheet(f"color: {_K_FG_MUTED}; font-size: 12px; background: transparent;")
+        lay.addWidget(hl)
+        self._list.setItemWidget(item, row)
+
+    @staticmethod
+    def _highlight(title, q):
+        i = title.lower().find(q) if q else -1
+        if i < 0:
+            return _k_html.escape(title)
+        j = i + len(q)
+        return (f"{_k_html.escape(title[:i])}<b style='font-weight:600'>"
+                f"{_k_html.escape(title[i:j])}</b>{_k_html.escape(title[j:])}")
+
+    def _move(self, d):
+        n = self._list.count()
+        if n:
+            self._list.setCurrentRow((self._list.currentRow() + d) % n)
+
+    def _run(self, idx):
+        if not (0 <= idx < len(self._visible)):
+            return
+        cb = self._visible[idx][3]
+        self.accept()
+
+        def _call():
+            try:
+                cb()
+            except Exception as ex:
+                print(f"[palette] komut hatası: {ex}")
+        QTimer.singleShot(0, _call)
+
+    def eventFilter(self, obj, ev):
+        if obj is self._search and ev.type() == QEvent.Type.KeyPress:
+            k = ev.key()
+            if k == Qt.Key.Key_Down:
+                self._move(1)
+                return True
+            if k == Qt.Key.Key_Up:
+                self._move(-1)
+                return True
+            if k in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self._run(self._list.currentRow())
+                return True
+        return super().eventFilter(obj, ev)
+
+
+def install_shortcut(window, sequence, callback):
+    sc = QShortcut(QKeySequence(sequence), window)
+    sc.activated.connect(callback)
+    return sc
+
 
 
 def main():
@@ -3169,7 +4499,7 @@ def main():
     app.setStyleSheet(STYLESHEET)
 
     stack = QStackedWidget()
-    stack.setWindowTitle("ET-2920 — Kontrol Paneli")
+    stack.setWindowTitle(_("ET-2920 — Kontrol Paneli"))
     stack.setMinimumSize(900, 600)
     stack.resize(1000, 660)
     stack.setStyleSheet(f"background: {BG_DARK};")
@@ -3178,7 +4508,7 @@ def main():
 
     if not SANE_AVAILABLE:
         setup = SetupScreen()
-        setup.done.connect(lambda: (stack.setCurrentWidget(win), stack.setWindowTitle("ET-2920 — Kontrol Paneli")))
+        setup.done.connect(lambda: (stack.setCurrentWidget(win), stack.setWindowTitle(_("ET-2920 — Kontrol Paneli"))))
         stack.addWidget(setup)
         stack.addWidget(win)
         stack.setCurrentWidget(setup)

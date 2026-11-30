@@ -5,19 +5,19 @@
 | `PKGBUILD` | **AUR'a gönderilecek asıl dosya.** Kaynak: GitHub etiket arşivi `v$pkgver` |
 | `.SRCINFO` | `makepkg --printsrcinfo` çıktısı (`build.sh` yeniler; AUR zorunlu kılar) |
 | `build.sh` | yerel/CI derleme: türetilmiş PKGBUILD + `makepkg` → `packaging/dist/` |
-| `publish.sh` | PKGBUILD + .SRCINFO'yu `ssh://aur@aur.archlinux.org/epson-tool.git`'e iter (yalnızca anahtar varsa) |
+| `publish.sh` | PKGBUILD + .SRCINFO'yu `ssh://aur@aur.archlinux.org/et-2920.git`'e iter (yalnızca anahtar varsa) |
 
-Çıktı: `packaging/dist/epson-tool-<pkgver>-<pkgrel>-any.pkg.tar.zst`
+Çıktı: `packaging/dist/et-2920-<pkgver>-<pkgrel>-any.pkg.tar.zst`
 
 ## Tasarım
 
 - `source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")` — GitHub etiket arşivi açıldığında
-  kök dizin `epson-tool-$pkgver/`, içinde `main.py` + `packaging/common/`: yerel `common/build-source.sh` arşiviyle
+  kök dizin `et-2920-$pkgver/`, içinde `main.py` + `packaging/common/`: yerel `common/build-source.sh` arşiviyle
   **aynı yerleşim** (GitHub arşivi deponun tamamını içerir, fazlası zararsızdır).
 - `package()`: `sh packaging/common/install.sh --prefix=/usr --destdir="$pkgdir"` +
   `install -Dm644 packaging/common/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"`.
 - `check()`: `desktop-file-validate`, `appstreamcli validate --no-net` (kaynak dosyalar) ve geçici bir köke
-  kurup `epson-tool --version` denetimi. `checkdepends=(desktop-file-utils appstream)`.
+  kurup `et-2920 --version` denetimi. `checkdepends=(desktop-file-utils appstream)`.
 - `arch=('any')`, `license=('GPL-3.0-or-later')` (SPDX).
 - Bağımlılıklar (`common/DEPENDENCIES.md`):
   - `depends=(python python-pyqt6 python-pillow python-pycups python-sane)` — `python-sane` API'si kullanılmasa da
@@ -62,12 +62,12 @@ makepkg --printsrcinfo > .SRCINFO
    `SOURCE_DATE_EPOCH = RELEASE_EPOCH`, `PACKAGER` = metadata.env bakımcısı). `pacman -T` eksik bağımlılık
    bildirirse `--nodeps`; `desktop-file-validate`/`appstreamcli` yoksa `--nocheck` (uyarıyla).
 5. Doğrulama: `pacman -Qip` (Name/Version/Architecture/Licenses/Depends), `bsdtar -tvf` (dosya listesi + modlar,
-   tüm girdiler `root root`), paket açılıp `main.py`/`LICENSE` karşılaştırması, `usr/bin/epson-tool --version`,
+   tüm girdiler `root root`), paket açılıp `main.py`/`LICENSE` karşılaştırması, `usr/bin/et-2920 --version`,
    `desktop-file-validate` + `appstreamcli validate --no-net` (paket içi kopyalar), bilgi amaçlı `--selftest`;
    `namcap` kuruluysa (ölümcül değil).
 6. `makepkg --printsrcinfo` (asıl PKGBUILD'den) → `packaging/aur/.SRCINFO` (değiştiyse yazılır).
 
-Kurulum (yerelde): `sudo pacman -U packaging/dist/epson-tool-<pkgver>-1-any.pkg.tar.zst`
+Kurulum (yerelde): `sudo pacman -U packaging/dist/et-2920-<pkgver>-1-any.pkg.tar.zst`
 
 ## Yayın: `publish.sh`
 
@@ -84,9 +84,9 @@ AUR_SSH_PRIVATE_KEY=~/.ssh/aur ./packaging/aur/publish.sh             # gerçekt
 - Ön koşul: AUR hesabı + hesaba eklenmiş SSH genel anahtarı; GitHub'da `v<VERSION>` etiketi.
 - **Bu betik geliştirme ortamında hiç çalıştırılmadı** (yalnızca `bash -n`).
 
-**AUR ad durumu (2026-11-28, salt-okunur RPC):** `epson-tool` adı **boş** —
-`https://aur.archlinux.org/rpc/v5/info?arg[]=epson-tool` → `resultcount: 0`; `search/epson-tool?by=name` ve
-`by=provides` → 0; resmî depolarda da yok (`pacman -Ss '^epson-tool$'`).
+**AUR ad durumu (2026-11-28, salt-okunur RPC):** `et-2920` adı **boş** —
+`https://aur.archlinux.org/rpc/v5/info?arg[]=et-2920` → `resultcount: 0`; `search/et-2920?by=name` ve
+`by=provides` → 0; resmî depolarda da yok (`pacman -Ss '^et-2920$'`).
 
 ## CI ön koşulları
 

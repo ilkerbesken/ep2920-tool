@@ -2,13 +2,13 @@
 <!-- Copyright 2026 Ilker Besken -->
 <!-- Kimlik, sürüm, lisans ve URL değerleri packaging/common/metadata.env ile aynı tutulmalıdır. -->
 <component type="desktop-application">
-  <id>io.github.ilkerbesken.Ep2920Tool</id>
+  <id>io.github.ilkerbesken.Et2920</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
 
   <name>ET-2920 Tool</name>
-  <summary>Unofficial control panel for Epson printers</summary>
-  <summary xml:lang="tr">Epson yazıcılar için resmi olmayan kontrol paneli</summary>
+  <summary>Unofficial desktop control panel for the ET-2920 all-in-one printer</summary>
+  <summary xml:lang="tr">ET-2920 çok işlevli yazıcı için resmi olmayan masaüstü kontrol paneli</summary>
 
   <developer id="io.github.ilkerbesken">
     <name>Ilker Besken</name>
@@ -16,8 +16,7 @@
 
   <description>
     <p>
-      ET-2920 Tool is an unofficial desktop control panel for Epson EcoTank ET-series
-      all-in-one printers. It brings the everyday tasks of the printer together in a
+      ET-2920 Tool is an unofficial desktop control panel for the ET-2920 all-in-one printer. It brings the everyday tasks of the printer together in a
       single window:
     </p>
     <ul>
@@ -27,16 +26,12 @@
       <li>Read ink levels over SNMP</li>
       <li>Run maintenance tasks: nozzle check, print-head cleaning and head alignment</li>
     </ul>
-    <p>
-      This project is not affiliated with, endorsed or sponsored by Seiko Epson Corporation.
-      Epson and EcoTank are trademarks of Seiko Epson Corporation.
-    </p>
   </description>
 
-  <launchable type="desktop-id">io.github.ilkerbesken.Ep2920Tool.desktop</launchable>
+  <launchable type="desktop-id">io.github.ilkerbesken.Et2920.desktop</launchable>
 
   <provides>
-    <binary>epson-tool</binary>
+    <binary>et-2920</binary>
   </provides>
 
   <url type="homepage">https://github.com/ilkerbesken/ep2920-tool</url>
@@ -72,6 +67,18 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.0.1" date="2026-11-30">
+      <description>
+        <ul>
+          <li>New light interface</li>
+          <li>Command palette (Ctrl+K)</li>
+          <li>Toast notifications and animated counters</li>
+          <li>Turkish / English language option</li>
+          <li>Dropdown fixes</li>
+          <li>Package and application identifiers renamed to et-2920</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-11-28">
       <description>
         <p>First packaged release.</p>

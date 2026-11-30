@@ -57,8 +57,8 @@ jobs:
         with:
           name: ${{ inputs.artifact_prefix || 'ci' }}-source
           path: |
-            packaging/dist/epson-tool-*.tar.gz
-            packaging/dist/epson-tool-*.tar.gz.sha256
+            packaging/dist/et-2920-*.tar.gz
+            packaging/dist/et-2920-*.tar.gz.sha256
           if-no-files-found: error
           retention-days: 14
 

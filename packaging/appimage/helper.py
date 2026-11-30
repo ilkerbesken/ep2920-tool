@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# epson-tool — AppImage derleme yardımcısı (yalnızca Python standart kitaplığı; Python >= 3.6).
+# et-2920 — AppImage derleme yardımcısı (yalnızca Python standart kitaplığı; Python >= 3.6).
 #
 # build.sh tarafından "python3 -I helper.py <komut> ..." biçiminde çağrılır:
 #
@@ -455,7 +455,7 @@ def cmd_bundle_libs(args):
 # ----------------------------------------------------------------------------- main
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog=PROG, description="epson-tool AppImage derleme yardımcısı")
+    ap = argparse.ArgumentParser(prog=PROG, description="et-2920 AppImage derleme yardımcısı")
     sub = ap.add_subparsers(dest="cmd")
 
     p = sub.add_parser("extract-runtime", help="tip 2 AppImage'dan runtime ayıkla")

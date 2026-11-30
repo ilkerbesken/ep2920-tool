@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# epson-tool — Arch Linux paketi (AUR PKGBUILD'inden) YEREL olarak üretir:
+# et-2920 — Arch Linux paketi (AUR PKGBUILD'inden) YEREL olarak üretir:
 #   packaging/dist/<APP_NAME>-<pkgver>-<pkgrel>-any.pkg.tar.zst
 # ve packaging/aur/.SRCINFO'yu (makepkg --printsrcinfo) günceller.
 #

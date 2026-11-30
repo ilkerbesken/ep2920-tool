@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# epson-tool — tek dosyalık Flatpak bundle üretir:
+# et-2920 — tek dosyalık Flatpak bundle üretir:
 #   packaging/dist/<APP_ID>.flatpak
 #
 # Akış:
@@ -77,7 +77,7 @@ if yaml is not None:
             need(data.get("runtime") == "org.freedesktop.Platform", "runtime freedesktop Platform değil")
             need(str(data.get("runtime-version")) == branch, "runtime-version '%s', beklenen '%s'" % (data.get("runtime-version"), branch))
             need(data.get("sdk") == "org.freedesktop.Sdk", "SDK freedesktop Sdk değil")
-            need(data.get("command") == "epson-tool", "command 'epson-tool' değil")
+            need(data.get("command") == "et-2920", "command 'et-2920' değil")
             args = data.get("finish-args") or []
             for arg in ("--share=ipc", "--share=network", "--socket=cups",
                         "--socket=wayland", "--socket=fallback-x11",
@@ -89,9 +89,9 @@ if yaml is not None:
 
             mods = data.get("modules") or []
             names = [m.get("name") for m in mods if isinstance(m, dict)]
-            for name in ("python3", "pyqt6", "pillow", "pycups", "epson-tool"):
+            for name in ("python3", "pyqt6", "pillow", "pycups", "et-2920"):
                 need(name in names, "modül eksik: %s" % name)
-            app = next((m for m in mods if isinstance(m, dict) and m.get("name") == "epson-tool"), {})
+            app = next((m for m in mods if isinstance(m, dict) and m.get("name") == "et-2920"), {})
             commands = app.get("build-commands") or []
             need(any("packaging/common/install.sh" in c for c in commands), "install.sh çağrısı yok")
             sources = app.get("sources") or []
@@ -104,11 +104,11 @@ else:
         (r"^runtime:\s*org\.freedesktop\.Platform\s*$", "runtime"),
         (r"^runtime-version:\s*['\"]?%s['\"]?\s*$" % re.escape(branch), "runtime-version"),
         (r"^sdk:\s*org\.freedesktop\.Sdk\s*$", "sdk"),
-        (r"^command:\s*epson-tool\s*$", "command"),
+        (r"^command:\s*et-2920\s*$", "command"),
         (r"^\s*-\s*name:\s*python3\s*$", "python3 modülü"),
         (r"^\s*-\s*name:\s*pyqt6\s*$", "PyQt6 modülü"),
         (r"^\s*-\s*name:\s*pillow\s*$", "Pillow modülü"),
-        (r"^\s*-\s*name:\s*epson-tool\s*$", "uygulama modülü"),
+        (r"^\s*-\s*name:\s*et-2920\s*$", "uygulama modülü"),
         (r"packaging/common/install\.sh", "install.sh çağrısı"),
         (r"path:\s*\.\./dist/%s" % re.escape(os.path.basename(tarball)), "yerel kaynak arşivi yolu"),
     ]

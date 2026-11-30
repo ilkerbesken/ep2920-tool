@@ -1,0 +1,6 @@
+# rpmlint filtreleri — kullanım: rpmlint -r packaging/rpm/et-2920.rpmlintrc <rpm|spec>
+# main.py "#!" satırı içerir ama /usr/bin/et-2920 onu "python3 main.py" ile çalıştırır;
+# sözleşme gereği 0644 kalır (main.py değiştirilmez).
+addFilter("non-executable-script .*/usr/share/et-2920/main.py")
+# Man sayfası yok (bilinen sınırlama; README'ye bkz.).
+addFilter("no-manual-page-for-binary et-2920")

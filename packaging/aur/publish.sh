@@ -73,7 +73,7 @@ git_url=${AUR_GIT_URL:-ssh://aur@aur.archlinux.org/$APP_NAME.git}
 
 # ---------------------------------------------------------------- geçici alan (anahtar içerir)
 umask 077
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/epson-tool-aur-publish.XXXXXX") || die "geçici dizin oluşturulamadı"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/et-2920-aur-publish.XXXXXX") || die "geçici dizin oluşturulamadı"
 trap 'rm -rf -- "$tmp"' EXIT
 trap 'exit 1' INT TERM HUP
 

@@ -3,19 +3,19 @@
 `build.sh`, ortak kaynak arşivinden tek dosyalık bir Flatpak bundle üretir:
 
 ```
-packaging/dist/io.github.ilkerbesken.Ep2920Tool.flatpak
+packaging/dist/io.github.ilkerbesken.Et2920.flatpak
 ```
 
-Manifest `packaging/flatpak/io.github.ilkerbesken.Ep2920Tool.yml` dosyasıdır; `runtime`/`sdk`
-`org.freedesktop.Platform`/`org.freedesktop.Sdk` **24.08**, `command` ise `epson-tool`'dur.
+Manifest `packaging/flatpak/io.github.ilkerbesken.Et2920.yml` dosyasıdır; `runtime`/`sdk`
+`org.freedesktop.Platform`/`org.freedesktop.Sdk` **24.08**, `command` ise `et-2920`'dur.
 Sürüm, APP_ID, bakımcı ve lisans `packaging/common/metadata.env`'den okunur; uygulama dosyaları
 doğrudan `packaging/common/install.sh --prefix=/app --destdir=` ile kurulur (dosya listesi bu
-dizinde çoğaltılmaz). Kaynak arşivi `epson-tool-1.0.0.tar.gz` `packaging/common/build-source.sh`
+dizinde çoğaltılmaz). Kaynak arşivi `et-2920-1.0.1.tar.gz` `packaging/common/build-source.sh`
 çıktısıdır.
 
 | Dosya | Ne |
 |---|---|
-| `io.github.ilkerbesken.Ep2920Tool.yml` | flatpak-builder manifesti (izinler, pip modülleri, uygulama) |
+| `io.github.ilkerbesken.Et2920.yml` | flatpak-builder manifesti (izinler, pip modülleri, uygulama) |
 | `build.sh` | statik doğrulama → source arşivi → flatpak-builder → `build-bundle` → doğrulama |
 | `README.md` | bu dosya |
 
@@ -30,8 +30,8 @@ FLATPAK_OFFLINE=0 ./packaging/flatpak/build.sh   # ilk derlemede PyPI kaynaklar�
 Kurulum (hedef sistemde, bu betik yapmaz):
 
 ```sh
-flatpak install --user ./packaging/dist/io.github.ilkerbesken.Ep2920Tool.flatpak
-flatpak run io.github.ilkerbesken.Ep2920Tool
+flatpak install --user ./packaging/dist/io.github.ilkerbesken.Et2920.flatpak
+flatpak run io.github.ilkerbesken.Et2920
 ```
 
 Stdout'a yalnızca `<sha256>  <bundle-adı>` satırı yazılır; ilerleme ve doğrulama çıktısı stderr'dedir.
@@ -43,7 +43,7 @@ Gerekli araç ya da runtime yoksa çıkış kodu **77** (atlandı), hata **1**. 
 1. `metadata.env`'i okur; manifesti doğrular: PyYAML kuruluysa YAML ağacı (app-id, runtime, SDK,
    finish-args, modül adları, `install.sh` çağrısı, yerel kaynak yolu), yoksa aynı kuralların metin
    denetimi. Bu adım çevrimdışıdır ve hiçbir şey indirmez.
-2. `packaging/dist/epson-tool-1.0.0.tar.gz` varsa `.sha256` ile doğrulanır; yoksa
+2. `packaging/dist/et-2920-1.0.1.tar.gz` varsa `.sha256` ile doğrulanır; yoksa
    `common/build-source.sh` ile üretilir.
 3. `flatpak`, `flatpak-builder` ve `org.freedesktop.Platform//24.08` + `org.freedesktop.Sdk//24.08`
    yerel olarak yoksa net mesajla **77** döner (CI'da kurulur; betik kendisi `flatpak install`
@@ -67,10 +67,10 @@ Gerekli araç ya da runtime yoksa çıkış kodu **77** (atlandı), hata **1**. 
 | D-Bus | `--system-talk-name=org.freedesktop.Avahi` (IP bulma), `--talk-name=org.freedesktop.portal.*` (dosya seçici) |
 | GUI | `--socket=wayland` + `--socket=fallback-x11`, `--share=ipc`, `--device=dri` |
 | Ağ | `--share=network` — SNMP mürekkep seviyesi ve eSCL/WSD ağ taraması |
-| Uygulama | `packaging/common/install.sh --prefix=/app --destdir=` + `LICENSE`; launcher `/app/bin/epson-tool` |
+| Uygulama | `packaging/common/install.sh --prefix=/app --destdir=` + `LICENSE`; launcher `/app/bin/et-2920` |
 
-`install.sh` düzeni sayesinde launcher `main.py`'yi `/app/share/epson-tool/main.py` içinde bulur;
-`epson-tool --version` ve `--selftest` bu dizinde çalışır (GUI açılmaz).
+`install.sh` düzeni sayesinde launcher `main.py`'yi `/app/share/et-2920/main.py` içinde bulur;
+`et-2920 --version` ve `--selftest` bu dizinde çalışır (GUI açılmaz).
 
 ## CI ön koşulları
 

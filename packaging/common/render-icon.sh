@@ -3,7 +3,7 @@
 #
 # Kullanım: packaging/common/render-icon.sh [--size=256] [--output=DOSYA]
 #
-# Sırayla denenen araçlar (ilk bulunan kullanılır; EPSON_TOOL_RENDERER ile zorlanabilir):
+# Sırayla denenen araçlar (ilk bulunan kullanılır; ET2920_RENDERER ile zorlanabilir):
 #   rsvg-convert  (librsvg)       — tercih edilen, PNG çıktısı zaman damgası içermez
 #   magick        (ImageMagick 7) — tarih parçaları hariç tutulur
 #   qtsvg         (python3 + PyQt6.QtSvg, QT_QPA_PLATFORM=offscreen)
@@ -37,7 +37,7 @@ case $size in
 esac
 [ -f "$svg" ] || die "SVG bulunamadı: $svg"
 
-renderer=${EPSON_TOOL_RENDERER:-}
+renderer=${ET2920_RENDERER:-}
 if [ -z "$renderer" ]; then
     if command -v rsvg-convert >/dev/null 2>&1; then
         renderer=rsvg-convert
@@ -86,7 +86,7 @@ if not img.save(out, "PNG"):
 ' "$svg" "$tmp" "$size"
         ;;
     *)
-        die "bilinmeyen EPSON_TOOL_RENDERER: $renderer (rsvg-convert|magick|qtsvg)"
+        die "bilinmeyen ET2920_RENDERER: $renderer (rsvg-convert|magick|qtsvg)"
         ;;
 esac
 

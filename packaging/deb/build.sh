@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# epson-tool — Debian/Ubuntu ikili paketi (.deb) üretir:
+# et-2920 — Debian/Ubuntu ikili paketi (.deb) üretir:
 #   packaging/dist/<APP_NAME>_<VERSION>-<DEB_REVISION>_all.deb
 #
 # Akış:

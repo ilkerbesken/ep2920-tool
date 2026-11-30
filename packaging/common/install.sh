@@ -1,5 +1,5 @@
 #!/bin/sh
-# epson-tool — ortak kurulum betiği (kurulum düzeninin TEK KAYNAĞI).
+# et-2920 — ortak kurulum betiği (kurulum düzeninin TEK KAYNAĞI).
 #
 # Kullanım:
 #   packaging/common/install.sh [--prefix=/usr] [--destdir=DIR]
@@ -7,9 +7,9 @@
 # Komut satırı seçenekleri ortam değişkenlerinden önceliklidir.
 #
 # Kurulan dosyalar (P = DESTDIR + PREFIX):
-#   P/bin/epson-tool                                   0755  (epson-tool.sh)
-#   P/share/epson-tool/main.py                         0644
-#   P/share/epson-tool/VERSION                         0644  (metadata.env -> VERSION)
+#   P/bin/et-2920                                   0755  (et-2920.sh)
+#   P/share/et-2920/main.py                         0644
+#   P/share/et-2920/VERSION                         0644  (metadata.env -> VERSION)
 #   P/share/applications/<APP_ID>.desktop              0644
 #   P/share/icons/hicolor/scalable/apps/<APP_ID>.svg   0644
 #   P/share/icons/hicolor/256x256/apps/<APP_ID>.png    0644
@@ -84,7 +84,7 @@ src_root=$(cd -- "$script_dir/../.." && pwd -P) || die "kaynak kök dizini belir
 [ -n "${VERSION:-}" ] || die "metadata.env içinde VERSION tanımlı değil"
 
 main_py=$src_root/main.py
-launcher=$script_dir/epson-tool.sh
+launcher=$script_dir/et-2920.sh
 desktop=$script_dir/$APP_ID.desktop
 icon_svg=$script_dir/$APP_ID.svg
 icon_png=$script_dir/$APP_ID.png
@@ -108,7 +108,7 @@ printf '%s: %s %s kuruluyor -> %s\n' "$prog" "$APP_NAME" "$VERSION" "${root:-/}"
 
 for d in \
     "$root/bin" \
-    "$root/share/epson-tool" \
+    "$root/share/et-2920" \
     "$root/share/applications" \
     "$root/share/icons/hicolor/scalable/apps" \
     "$root/share/icons/hicolor/256x256/apps" \
@@ -117,13 +117,13 @@ do
     install -d -m 0755 -- "$d" || die "dizin oluşturulamadı: $d"
 done
 
-put 0755 "$launcher" "$root/bin/epson-tool"
-put 0644 "$main_py"  "$root/share/epson-tool/main.py"
+put 0755 "$launcher" "$root/bin/et-2920"
+put 0644 "$main_py"  "$root/share/et-2920/main.py"
 
-ver_tmp=$(mktemp "${TMPDIR:-/tmp}/epson-tool-version.XXXXXX") || die "geçici dosya oluşturulamadı"
+ver_tmp=$(mktemp "${TMPDIR:-/tmp}/et-2920-version.XXXXXX") || die "geçici dosya oluşturulamadı"
 trap 'rm -f "$ver_tmp"' EXIT
 printf '%s\n' "$VERSION" > "$ver_tmp"
-put 0644 "$ver_tmp" "$root/share/epson-tool/VERSION"
+put 0644 "$ver_tmp" "$root/share/et-2920/VERSION"
 
 put 0644 "$desktop"  "$root/share/applications/$APP_ID.desktop"
 put 0644 "$icon_svg" "$root/share/icons/hicolor/scalable/apps/$APP_ID.svg"

@@ -1,6 +1,0 @@
-# rpmlint filtreleri — kullanım: rpmlint -r packaging/rpm/epson-tool.rpmlintrc <rpm|spec>
-# main.py "#!" satırı içerir ama /usr/bin/epson-tool onu "python3 main.py" ile çalıştırır;
-# sözleşme gereği 0644 kalır (main.py değiştirilmez).
-addFilter("non-executable-script .*/usr/share/epson-tool/main.py")
-# Man sayfası yok (bilinen sınırlama; README'ye bkz.).
-addFilter("no-manual-page-for-binary epson-tool")

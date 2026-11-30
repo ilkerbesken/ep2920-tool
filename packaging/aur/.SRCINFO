@@ -1,6 +1,6 @@
-pkgbase = epson-tool
-	pkgdesc = Unofficial control panel for Epson printers
-	pkgver = 1.0.0
+pkgbase = et-2920
+	pkgdesc = Unofficial desktop control panel for the ET-2920 all-in-one printer
+	pkgver = 1.0.1
 	pkgrel = 1
 	url = https://github.com/ilkerbesken/ep2920-tool
 	arch = any
@@ -18,7 +18,7 @@ pkgbase = epson-tool
 	optdepends = avahi: printer IP discovery via avahi-browse
 	optdepends = cups: lp for nozzle check/head alignment and a local print server
 	optdepends = libcupsfilters: test page used by nozzle check/head alignment
-	source = epson-tool-1.0.0.tar.gz::https://github.com/ilkerbesken/ep2920-tool/archive/refs/tags/v1.0.0.tar.gz
+	source = et-2920-1.0.1.tar.gz::https://github.com/ilkerbesken/ep2920-tool/archive/refs/tags/v1.0.1.tar.gz
 	sha256sums = SKIP
 
-pkgname = epson-tool
+pkgname = et-2920

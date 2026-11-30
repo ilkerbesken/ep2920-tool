@@ -1,4 +1,4 @@
-# epson-tool — Bağımlılık eşleme tablosu
+# et-2920 — Bağımlılık eşleme tablosu
 
 Kaynak: `main.py` (salt okunarak incelendi; değiştirilmedi). Doğrulama tarihi: 2026-11-28.
 Bu dosya deb / rpm / AUR / AppImage / Flatpak paketlerinin bağımlılık listelerinin **tek referansıdır**.
@@ -19,7 +19,7 @@ Bu dosya deb / rpm / AUR / AppImage / Flatpak paketlerinin bağımlılık listel
 | `/usr/share/cups/data/testprint` | `MaintenanceWorker` (2831, 2845) — **sabit yol** | `lp` ile gönderilen test sayfası |
 | `pkexec`, `pacman`, `paru` | `InstallWorker` (3049–3063) | yalnızca python-sane eksikken (paketlenmiş sürümde hiç çalışmamalı) |
 | CUPS sunucusu (cupsd) | pycups `Connection()` | yazdırma kuyrukları; yerel ya da ağdaki sunucu |
-| SANE sürücüsü: `sane-airscan` (eSCL/WSD) veya `epson2`/`escl` | `_find_scanner` "epson/airscan/escl" arar | ağ tarayıcısının görünmesi |
+| SANE sürücüsü: `sane-airscan` (eSCL/WSD) veya üretici SANE arka uçları/`escl` | `_find_scanner` "üretici adı/airscan/escl" arar | ağ tarayıcısının görünmesi |
 | xdg-desktop-portal | `QFileDialog` (774, 1022, 2139) | yalnızca Flatpak'ta dosya seçimi için (yerel paketlerde gerekmez) |
 
 Çalışma zamanında yazılan dosyalar: yalnızca `tempfile.NamedTemporaryFile(suffix=".png")` (`/tmp`) ve kullanıcının
@@ -47,7 +47,7 @@ Hata yakalama main.py okunarak doğrulandı:
 | `avahi-browse` (avahi / avahi-utils) | **Recommends** | IP bulma için; CUPS URI yedeği var |
 | `lp` (cups-client) | **Recommends** | yalnızca nozzle kontrol / hizalama; hata kullanıcıya gösterilir |
 | `/usr/share/cups/data/testprint` | **Recommends** | `lp` ile aynı özellik; dosyanın paketi dağıtıma göre değişir (aşağıda) |
-| `sane-airscan` | **Recommends** (Debian), **Suggests/optdepends** (Arch/rpm geleneğine göre) | ET serisi ağ tarayıcıları için eSCL sürücüsü; `epson2`/`escl` (sane-backends içinde) de çalışabilir |
+| `sane-airscan` | **Recommends** (Debian), **Suggests/optdepends** (Arch/rpm geleneğine göre) | ET serisi ağ tarayıcıları için eSCL sürücüsü; üretici SANE arka uçları/`escl` (sane-backends içinde) de çalışabilir |
 | CUPS sunucusu (`cups`) | **Suggests** | yazıcı başka makinedeki CUPS'a bağlı olabilir; yerel kurulum dayatılmamalı |
 | xdg-desktop-portal | gerekmez (yerel); Flatpak'ta host tarafında | — |
 
@@ -117,7 +117,7 @@ Flathub'da `flatpak remote-info` ile görülen güncel dallar (2026-11-28): `org
 | libcups (istemci kitaplığı) | runtime (d?) | pycups derlemesi için başlıklar SDK'da olmalı (d?) |
 | Pillow | modül (pip, kaynak ya da wheel — flatpak-pip-generator) | |
 | pycups | modül (pip, kaynaktan) | |
-| sane-backends (`libsane` + `scanimage` + `escl`/`epson2`) | modül (kaynaktan) | python-sane ve tarama için; `--disable-...` ile küçültülebilir |
+| sane-backends (`libsane` + `scanimage` + `escl` + üretici arka uçları) | modül (kaynaktan) | python-sane ve tarama için; `--disable-...` ile küçültülebilir |
 | sane-airscan | modül (kaynaktan) | avahi-client, gnutls, libxml2 bağımlılıkları runtime'da (d?) |
 | python-sane | modül (pip, kaynaktan; sane-backends'ten sonra) | |
 | `snmpwalk` | modül: net-snmp (yalnızca uygulamalar, ajan kapalı) | |

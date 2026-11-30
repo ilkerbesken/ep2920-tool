@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# epson-tool.spec için STATİK doğrulama + basit rpmbuild emülasyonu
+# et-2920.spec için STATİK doğrulama + basit rpmbuild emülasyonu
 # (rpmbuild/rpmspec/rpmlint bulunmayan ortamlar için; rpmbuild olan ortamda da zararsız).
 #
 # Kullanım: packaging/rpm/check-spec.sh [KAYNAK_ARŞİVİ]
@@ -37,7 +37,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 pkg_dir=$(cd -- "$script_dir/.." && pwd -P)
 common=$pkg_dir/common
-spec=$script_dir/epson-tool.spec
+spec=$script_dir/et-2920.spec
 work=$pkg_dir/.build/rpm/check-spec
 
 # shellcheck source=../common/metadata.env

@@ -8,11 +8,11 @@
 #      <release date>, <project_license>, launchable) metadata.env ile uyumlu mu.
 #   2) packaging/<fmt>/ (appimage deb rpm aur flatpak): BULUNAN dizinlerdeki tüm metin dosyaları
 #      ve dosya adları taranır; bulunmayan dizinler sessizce atlanır.
-#      - APP_ID: '<...>.Ep2920Tool' biçimindeki her kimlik (büyük/küçük harf duyarsız aranır)
+#      - APP_ID: '<...>.Et2920' biçimindeki her kimlik (büyük/küçük harf duyarsız aranır)
 #        metadata.env'deki APP_ID ile BİREBİR aynı olmalı.
 #      - Sürüm: aşağıdaki kalıplarda bulunan her sürüm metadata.env VERSION ile aynı olmalı
 #        (deb revizyonu "-1" ve epoch "N:" karşılaştırmadan önce atılır):
-#          epson-tool-X.Y.Z / epson-tool_X.Y.Z    (arşiv ve artefakt adları)
+#          et-2920-X.Y.Z / et-2920_X.Y.Z    (arşiv ve artefakt adları)
 #          pkgver=X / pkgver = X                  (PKGBUILD, .SRCINFO)
 #          Version: X                             (rpm .spec, deb control)
 #          VERSION= / APP_VERSION= / PKG_VERSION= (betiklerde sabit atama)
@@ -94,14 +94,14 @@ BEGIN { is_cl = (FNAME ~ /(^|\/)changelog$/); is_spec = (FNAME ~ /\.spec(\.in)?$
 
     # APP_ID adayları (her satırda, changelog dahil)
     s = line
-    while (match(tolower(s), /[a-z0-9_-]+(\.[a-z0-9_-]+)*\.ep2920tool/)) {
+    while (match(tolower(s), /[a-z0-9_-]+(\.[a-z0-9_-]+)*\.et2920/)) {
         emit("APP_ID", substr(s, RSTART, RLENGTH))
         s = substr(s, RSTART + RLENGTH)
     }
 
     if (is_cl) {
-        if (FNR == 1 && match(line, /^epson-tool \([^)]*\)/)) {
-            v = substr(line, RSTART, RLENGTH); sub(/^epson-tool \(/, "", v); sub(/\)$/, "", v)
+        if (FNR == 1 && match(line, /^et-2920 \([^)]*\)/)) {
+            v = substr(line, RSTART, RLENGTH); sub(/^et-2920 \(/, "", v); sub(/\)$/, "", v)
             emit("changelog", norm(v))
         }
         next
@@ -119,8 +119,8 @@ BEGIN { is_cl = (FNAME ~ /(^|\/)changelog$/); is_spec = (FNAME ~ /\.spec(\.in)?$
     }
 
     s = line
-    while (match(s, /epson-tool[-_][0-9]+(\.[0-9]+)+/)) {
-        v = substr(s, RSTART, RLENGTH); sub(/^epson-tool[-_]/, "", v)
+    while (match(s, /et-2920[-_][0-9]+(\.[0-9]+)+/)) {
+        v = substr(s, RSTART, RLENGTH); sub(/^et-2920[-_]/, "", v)
         emit("artefakt/arşiv adı", v)
         s = substr(s, RSTART + RLENGTH)
     }
@@ -170,7 +170,7 @@ for fmt in appimage deb rpm aur flatpak; do
     while IFS= read -r f; do
         [ -n "$f" ] || continue
         rel=${f#"$pkg_dir"/}
-        # 1) dosya yolunun kendisi (ör. flatpak/<APP_ID>.yml, epson-tool-X.Y.Z.* adları)
+        # 1) dosya yolunun kendisi (ör. flatpak/<APP_ID>.yml, et-2920-X.Y.Z.* adları)
         hits=$(printf '%s\n' "$rel" | awk -v FNAME="" "$scan_awk")
         while IFS="$tab" read -r _ kind val; do
             [ -n "$kind" ] || continue

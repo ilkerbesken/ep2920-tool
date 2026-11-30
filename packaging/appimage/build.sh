@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# epson-tool — tek dosyalık PyQt6 uygulamasından x86_64 AppImage üretir:
+# et-2920 — tek dosyalık PyQt6 uygulamasından x86_64 AppImage üretir:
 #   packaging/dist/<APP_NAME>-<VERSION>-x86_64.AppImage
 #
 # Akış:
@@ -282,40 +282,40 @@ python3 -I "$helper" copy-qt-plugins "$qt_plugins" "$appdir/usr/plugins" >&2 \
     || die "copy-qt-plugins başarısız"
 
 # cups/sane GÖMÜLMEZ: host site-packages dizinleri çalışma anında PYTHONPATH'e eklenir.
-envfile=$appdir/usr/share/epson-tool/appimage-env.sh
+envfile=$appdir/usr/share/et-2920/appimage-env.sh
 {
-    printf 'EPSON_TOOL_LAUNCHER=%s\n' "$(shquote "$APP_NAME")"
-    printf 'EPSON_TOOL_SITE_REL=%s\n' "$(shquote "usr/lib/python$pyver/site-packages")"
-    printf 'EPSON_TOOL_PLUGINS_REL=%s\n' "$(shquote usr/plugins)"
-    printf 'EPSON_TOOL_HOST_SITE=%s\n' "$(shquote "$host_site")"
+    printf 'ET2920_LAUNCHER=%s\n' "$(shquote "$APP_NAME")"
+    printf 'ET2920_SITE_REL=%s\n' "$(shquote "usr/lib/python$pyver/site-packages")"
+    printf 'ET2920_PLUGINS_REL=%s\n' "$(shquote usr/plugins)"
+    printf 'ET2920_HOST_SITE=%s\n' "$(shquote "$host_site")"
 } > "$envfile"
 
 cat > "$appdir/AppRun" <<'APPRUN'
 #!/bin/sh
-# epson-tool AppImage giriş noktası (build.sh tarafından üretilir).
-# Yalnızca ortamı kurar; GUI'yi common/epson-tool.sh launcher açar.
+# et-2920 AppImage giriş noktası (build.sh tarafından üretilir).
+# Yalnızca ortamı kurar; GUI'yi common/et-2920.sh launcher açar.
 set -eu
 
 self=$(readlink -f -- "$0" 2>/dev/null) || self=$0
 APPDIR=$(CDPATH= cd -- "$(dirname -- "$self")" && pwd)
-. "$APPDIR/usr/share/epson-tool/appimage-env.sh"
+. "$APPDIR/usr/share/et-2920/appimage-env.sh"
 
 prefix=$APPDIR/usr
-site=$APPDIR/$EPSON_TOOL_SITE_REL
-plugins=$APPDIR/$EPSON_TOOL_PLUGINS_REL
+site=$APPDIR/$ET2920_SITE_REL
+plugins=$APPDIR/$ET2920_PLUGINS_REL
 
 export APPDIR
 export PATH="$prefix/bin:$PATH"
 export LD_LIBRARY_PATH="$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export PYTHONHOME="$prefix"
 export PYTHONNOUSERSITE=1
-export PYTHONPATH="$site${EPSON_TOOL_HOST_SITE:+:$EPSON_TOOL_HOST_SITE}"
+export PYTHONPATH="$site${ET2920_HOST_SITE:+:$ET2920_HOST_SITE}"
 export QT_PLUGIN_PATH="$plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 export QT_QPA_PLATFORM_PLUGIN_PATH="$plugins/platforms"
 export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-export EPSON_TOOL_PYTHON="$prefix/bin/python3"
+export ET2920_PYTHON="$prefix/bin/python3"
 
-exec "$prefix/bin/$EPSON_TOOL_LAUNCHER" "$@"
+exec "$prefix/bin/$ET2920_LAUNCHER" "$@"
 APPRUN
 chmod 0755 "$appdir/AppRun"
 

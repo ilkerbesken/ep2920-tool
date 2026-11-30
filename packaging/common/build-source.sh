@@ -115,10 +115,10 @@ if [ "$verify" -eq 1 ]; then
     "$vdir/src/$name/packaging/common/install.sh" --prefix=/usr --destdir="$vdir/root" >/dev/null \
         || die "arşivdeki install.sh başarısız oldu"
 
-    expected="755 usr/bin/epson-tool
+    expected="755 usr/bin/et-2920
 644 usr/share/applications/$APP_ID.desktop
-644 usr/share/epson-tool/VERSION
-644 usr/share/epson-tool/main.py
+644 usr/share/et-2920/VERSION
+644 usr/share/et-2920/main.py
 644 usr/share/icons/hicolor/256x256/apps/$APP_ID.png
 644 usr/share/icons/hicolor/scalable/apps/$APP_ID.svg
 644 usr/share/metainfo/$APP_ID.metainfo.xml"
@@ -129,9 +129,9 @@ if [ "$verify" -eq 1 ]; then
     fi
     printf '%s\n' "$actual" | sed 's/^/    /' >&2
 
-    got=$("$vdir/root/usr/bin/epson-tool" --version) || die "kurulu launcher --version başarısız"
+    got=$("$vdir/root/usr/bin/et-2920" --version) || die "kurulu launcher --version başarısız"
     [ "$got" = "$APP_NAME $VERSION" ] || die "--version çıktısı beklenmedik: '$got'"
-    cmp -s "$src_root/main.py" "$vdir/root/usr/share/epson-tool/main.py" || die "kurulu main.py kaynakla aynı değil"
+    cmp -s "$src_root/main.py" "$vdir/root/usr/share/et-2920/main.py" || die "kurulu main.py kaynakla aynı değil"
     log "doğrulama tamam (--version: $got)"
 fi
 

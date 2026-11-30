@@ -1,4 +1,4 @@
-# epson-tool — Fedora (ve openSUSE) RPM spec dosyası.
+# et-2920 — Fedora (ve openSUSE) RPM spec dosyası.
 #
 # Kurulum düzeninin tek kaynağı packaging/common/install.sh'tir; bu spec onu çağırır,
 # dosya kopyalama mantığını çoğaltmaz. Name/Version/License/URL/Summary değerleri
@@ -12,17 +12,17 @@
 # (Yorumlardaki makrolar rpm tarafından genişletildiği için %% ile kaçırılmıştır.)
 # Bağımlılık kararları: packaging/common/DEPENDENCIES.md §2-§3.
 
-%global appid io.github.ilkerbesken.Ep2920Tool
-# /usr/share/epson-tool/main.py için otomatik .pyc derlemesi kapalı (eski Fedora'larda site-packages
+%global appid io.github.ilkerbesken.Et2920
+# /usr/share/et-2920/main.py için otomatik .pyc derlemesi kapalı (eski Fedora'larda site-packages
 # dışı derleme varsayılan açıktı; aksi hâlde __pycache__ "unpackaged file" hatası verir).
 %global _python_bytecompile_extra 0
 # Eski dağıtımlarda tanımlı değilse
 %{!?_metainfodir:%global _metainfodir %{_datadir}/metainfo}
 
-Name:           epson-tool
-Version:        1.0.0
+Name:           et-2920
+Version:        1.0.1
 Release:        1%{?dist}
-Summary:        Unofficial control panel for Epson printers
+Summary:        Unofficial desktop control panel for the ET-2920 all-in-one printer
 
 License:        GPL-3.0-or-later
 URL:            https://github.com/ilkerbesken/ep2920-tool
@@ -70,11 +70,11 @@ Recommends:     sane-airscan
 Suggests:       cups
 
 %description
-ET-2920 Tool is an unofficial desktop control panel for Epson EcoTank ET-series
-all-in-one printers. It lets you print documents and images through CUPS,
+ET-2920 Tool is an unofficial desktop control panel for the ET-2920 all-in-one printer
+(print, scan, copy, maintenance). It lets you print documents and images through CUPS,
 make copies, scan via SANE (saving to PDF, PNG or JPEG), read ink levels over
 SNMP and run maintenance tasks such as nozzle check, print-head cleaning and
-alignment. It is not affiliated with or endorsed by Seiko Epson Corporation.
+alignment.
 
 %prep
 %autosetup -n %{name}-%{version}
@@ -102,5 +102,8 @@ test "$(%{buildroot}%{_bindir}/%{name} --version)" = "%{name} %{version}"
 %{_metainfodir}/%{appid}.metainfo.xml
 
 %changelog
+* Mon Nov 30 2026 Ilker Besken <ilkerbesken@gmail.com> - 1.0.1-1
+- New light interface, command palette (Ctrl+K), toast notifications, TR/EN language option, dropdown fixes, renamed packages
+
 * Sat Nov 28 2026 Ilker Besken <ilkerbesken@gmail.com> - 1.0.0-1
 - First packaged release
